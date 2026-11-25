@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <title>RAM Guard – Tab-Parkplatz</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 18px;
+      align-items: center;
+    }
+    .toolbar input[type="text"] {
+      flex: 1;
+      min-width: 220px;
+    }
+    .parked-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .parked-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 11px 14px;
+      transition: 0.15s;
+    }
+    .parked-item:hover {
+      border-color: #475569;
+      background: var(--surface-hover);
+    }
+    .parked-item img {
+      width: 20px;
+      height: 20px;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+    .parked-info {
+      flex: 1;
+      min-width: 0;
+    }
+    .parked-title {
+      font-weight: 600;
+      font-size: 14px;
+      color: var(--text);
+      text-decoration: none;
+      display: block;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      cursor: pointer;
+    }
+    .parked-title:hover {
+      color: #60a5fa;
+    }
+    .parked-meta {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .badge-reason {
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: rgba(59, 130, 246, 0.18);
+      color: #93c5fd;
+    }
+    .badge-reason.manual {
+      background: rgba(16, 185, 129, 0.18);
+      color: #6ee7b7;
+    }
+    .parked-actions {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .empty-state {
+      text-align: center;
+      padding: 48px 20px;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="page-header">
+      <div class="brand">
+        <img src="icons/icon128.png" alt="RAM Guard">
+        <div>
+          <h1>📦 Tab-Parkplatz (<span id="countLabel">0</span>)</h1>
+          <p>Geparkte Tabs verbrauchen exakt 0 MB RAM und lassen sich jederzeit per Klick wieder öffnen</p>
+        </div>
+      </div>
+      <a class="btn" href="options.html">⚙ Einstellungen</a>
+    </header>
+
+    <div class="toolbar">
+      <input type="text" id="searchInput" placeholder="Geparkte Tabs durchsuchen (Titel oder URL)…">
+      <button id="btnRestoreAll" class="btn btn-primary">Alle wiederherstellen</button>
+      <button id="btnExport" class="btn">Export (JSON)</button>
+      <label class="btn" style="cursor:pointer;">
+        Import
+        <input type="file" id="importFile" accept="application/json" style="display:none;">
+      </label>
+      <button id="btnClearAll" class="btn btn-danger">Alle löschen</button>
+    </div>
+
+    <div id="parkedList" class="parked-list"></div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <script src="parkplatz.js"></script>
+</body>
+</html>

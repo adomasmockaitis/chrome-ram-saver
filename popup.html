@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <title>RAM Guard</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="popup">
+    <header class="header">
+      <div class="title-wrap">
+        <img src="icons/icon48.png" alt="RAM Guard">
+        <div>
+          <h1>RAM Guard</h1>
+          <span class="subtitle">Hybrid RAM-Sparer</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btnParkplatz" class="icon-btn" title="Tab-Parkplatz öffnen">Parkplatz (<span id="parkedCountBadge">0</span>)</button>
+        <button id="btnOptions" class="icon-btn" title="Einstellungen">⚙</button>
+      </div>
+    </header>
+
+    <section class="stats-grid">
+      <div class="stat-box">
+        <span class="stat-val" id="statOpen">–</span>
+        <span class="stat-lbl">Offene Tabs</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-val blue" id="statFrozen">–</span>
+        <span class="stat-lbl">Eingefroren</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-val green" id="statSaved">–</span>
+        <span class="stat-lbl">Gespart (ca.)</span>
+      </div>
+    </section>
+
+    <section class="actions">
+      <button id="btnFreezeOthers" class="btn primary">❄ Alle anderen einfrieren</button>
+      <button id="btnParkOthers" class="btn secondary">📦 Alle anderen parken</button>
+    </section>
+
+    <section class="quick-toggles">
+      <div class="toggle-row" id="whitelistRow">
+        <div class="toggle-text">
+          <strong id="currentDomain">Aktuelle Seite</strong>
+          <small id="whitelistStatus">Nicht geschützt</small>
+        </div>
+        <button id="btnToggleWhitelist" class="btn-chip">Whitelist</button>
+      </div>
+
+      <div class="toggle-row">
+        <div class="toggle-text">
+          <strong>⚡ Ultra-Sparmodus</strong>
+          <small id="ultraDesc">Tracker & Autoplay blockieren</small>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="toggleUltra">
+          <span class="slider"></span>
+        </label>
+      </div>
+    </section>
+
+    <section class="tabs-section">
+      <div class="section-head">
+        <h2>RAM-Verbrauch nach Tab (geschätzt)</h2>
+        <span class="dup-badge" id="dupStat" title="Automatisch & lautlos geschlossene doppelte Tabs">0 Duplikate</span>
+      </div>
+      <div id="tabList" class="tab-list">
+        <div class="empty">Lade Tabs…</div>
+      </div>
+    </section>
+
+    <div id="statusBar" class="status-bar"></div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,797 @@
+// RAM Guard – Manifest V3 Event-Driven Service Worker
+
+const DEFAULT_SETTINGS = {
+  freezeEnabled: true,
+  freezeAfterMinutes: 5,
+  parkEnabled: true,
+  parkAfterMinutes: 30,
+
+  // Angepinnte Tabs: 'ignore' (komplett ignorieren), 'freeze_only' (eigener Einfrier-Timer, nie parken), 'custom_both' (eigene Timer für beides)
+  pinnedMode: 'ignore',
+  pinnedFreezeMinutes: 30,
+  pinnedParkMinutes: 120,
+
+  protectAudible: true,
+  protectForms: true,
+
+  autoCloseDuplicates: true,
+  duplicatesScope: 'all', // 'all' | 'window'
+  ignoreUrlHash: true,
+
+  whitelist: [],
+
+  ramWarningEnabled: true,
+  ramWarningThresholdMB: 220,
+
+  ultraModeEnabled: false,
+  ultraBlockTrackers: true,
+  ultraBlockAutoplay: true,
+  ultraBlockFonts: false,
+  ultraBlockMedia: false
+};
+
+const DEFAULT_STATS = {
+  totalFrozen: 0,
+  totalParked: 0,
+  totalDuplicatesClosed: 0,
+  estimatedSavedMB: 0
+};
+
+const ALARM_NAME = 'ramguard-tick';
+const ALLOW_RULE_ID = 9000;
+const processingDuplicates = new Set();
+
+// ---------- Storage Helpers ----------
+
+async function getSettings() {
+  const { settings } = await chrome.storage.local.get('settings');
+  return { ...DEFAULT_SETTINGS, ...(settings || {}) };
+}
+
+async function saveSettings(newSettings) {
+  const merged = { ...DEFAULT_SETTINGS, ...newSettings };
+  await chrome.storage.local.set({ settings: merged });
+  await applyUltraModeRules(merged);
+  await updateBadge(merged);
+  return merged;
+}
+
+async function getStats() {
+  const { stats } = await chrome.storage.local.get('stats');
+  return { ...DEFAULT_STATS, ...(stats || {}) };
+}
+
+async function incrementStats(delta) {
+  const stats = await getStats();
+  stats.totalFrozen += delta.frozen || 0;
+  stats.totalParked += delta.parked || 0;
+  stats.totalDuplicatesClosed += delta.duplicates || 0;
+  stats.estimatedSavedMB += delta.savedMB || 0;
+  await chrome.storage.local.set({ stats });
+}
+
+async function getSessionState() {
+  const data = await chrome.storage.session.get(['tabActivity', 'formDirtyTabs', 'tabMemoryCache']);
+  return {
+    tabActivity: data.tabActivity || {},
+    formDirtyTabs: data.formDirtyTabs || {},
+    tabMemoryCache: data.tabMemoryCache || {}
+  };
+}
+
+async function setSessionState(patch) {
+  await chrome.storage.session.set(patch);
+}
+
+// ---------- URL & Whitelist Helpers ----------
+
+function isSystemUrl(url) {
+  if (!url) return true;
+  return (
+    url.startsWith('chrome://') ||
+    url.startsWith('chrome-extension://') ||
+    url.startsWith('edge://') ||
+    url.startsWith('about:') ||
+    url.startsWith('devtools://') ||
+    url.startsWith('view-source:')
+  );
+}
+
+function extractDomain(url) {
+  try {
+    const u = new URL(url);
+    return u.hostname.toLowerCase().replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+}
+
+function sanitizeDomain(input) {
+  if (!input || typeof input !== 'string') return '';
+  let d = input.trim().toLowerCase();
+  d = d.replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0].split(':')[0];
+  if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(d)) return '';
+  return d;
+}
+
+function isWhitelisted(url, whitelist) {
+  if (!url || !Array.isArray(whitelist) || whitelist.length === 0) return false;
+  const host = extractDomain(url);
+  if (!host) return false;
+  return whitelist.some((entry) => {
+    const clean = sanitizeDomain(entry);
+    if (!clean) return false;
+    return host === clean || host.endsWith('.' + clean);
+  });
+}
+
+function normalizeUrl(url, ignoreHash) {
+  try {
+    const u = new URL(url);
+    if (ignoreHash) u.hash = '';
+    return u.href;
+  } catch {
+    return url || '';
+  }
+}
+
+// ---------- Ultra-Sparmodus (declarativeNetRequest + Autoplay) ----------
+
+async function applyUltraModeRules(settings) {
+  const enableRulesetIds = [];
+  const disableRulesetIds = [];
+
+  const wantTrackers = settings.ultraModeEnabled && settings.ultraBlockTrackers;
+  const wantFonts = settings.ultraModeEnabled && settings.ultraBlockFonts;
+  const wantMedia = settings.ultraModeEnabled && settings.ultraBlockMedia;
+
+  (wantTrackers ? enableRulesetIds : disableRulesetIds).push('ruleset_trackers');
+  (wantFonts ? enableRulesetIds : disableRulesetIds).push('ruleset_fonts');
+  (wantMedia ? enableRulesetIds : disableRulesetIds).push('ruleset_media');
+
+  try {
+    await chrome.declarativeNetRequest.updateEnabledRulesets({
+      enableRulesetIds,
+      disableRulesetIds
+    });
+  } catch (err) {
+    console.warn('RAM Guard DNR ruleset update error:', err);
+  }
+
+  // Dynamische Allow-Regel für Whitelist-Domains, damit Whitelist auch im Ultra-Modus greift
+  const validDomains = (settings.whitelist || [])
+    .map(sanitizeDomain)
+    .filter(Boolean);
+
+  try {
+    const removeRuleIds = [ALLOW_RULE_ID];
+    const addRules = [];
+
+    if (settings.ultraModeEnabled && validDomains.length > 0) {
+      addRules.push({
+        id: ALLOW_RULE_ID,
+        priority: 100,
+        action: { type: 'allow' },
+        condition: {
+          initiatorDomains: validDomains,
+          resourceTypes: [
+            'script', 'xmlhttprequest', 'sub_frame', 'image',
+            'media', 'font', 'ping', 'websocket', 'stylesheet'
+          ]
+        }
+      });
+    }
+
+    await chrome.declarativeNetRequest.updateDynamicRules({
+      removeRuleIds,
+      addRules
+    });
+  } catch (err) {
+    console.warn('RAM Guard dynamic allow rule error:', err);
+  }
+
+  // Laufenden Tabs den neuen Autoplay-Blockierstatus mitteilen
+  try {
+    const tabs = await chrome.tabs.query({ discarded: false });
+    for (const tab of tabs) {
+      if (!tab.id || isSystemUrl(tab.url)) continue;
+      const whitelisted = isWhitelisted(tab.url, settings.whitelist);
+      const shouldBlock = settings.ultraModeEnabled && settings.ultraBlockAutoplay && !whitelisted;
+      chrome.tabs.sendMessage(tab.id, { type: 'SET_AUTOPLAY_BLOCK', enabled: shouldBlock }).catch(() => {});
+    }
+  } catch (_) {}
+}
+
+// ---------- Protection Checks ----------
+
+function getTabProtection(tab, settings, formDirtyTabs, actionType) {
+  // actionType: 'freeze' | 'park' | 'warn'
+  if (!tab || !tab.id) return 'Ungültiger Tab';
+  if (isSystemUrl(tab.url)) return 'Systemseite';
+  if (tab.active) return 'Aktiver Tab';
+  if (isWhitelisted(tab.url, settings.whitelist)) return 'Whitelist';
+  if (settings.protectAudible && tab.audible) return 'Spielt Audio';
+  if (settings.protectForms && formDirtyTabs[tab.id]) return 'Ungespeicherte Eingabe';
+
+  if (tab.pinned) {
+    if (settings.pinnedMode === 'ignore') return 'Angepinnt (ignoriert)';
+    if (settings.pinnedMode === 'freeze_only' && actionType === 'park') return 'Angepinnt (nie parken)';
+  }
+
+  return null;
+}
+
+// ---------- Core Actions: Freeze & Park ----------
+
+async function freezeTab(tab, estimatedMB = 90) {
+  if (!tab || !tab.id || tab.discarded || isSystemUrl(tab.url)) return false;
+  try {
+    await chrome.tabs.discard(tab.id);
+    await incrementStats({ frozen: 1, savedMB: Math.max(40, Math.round(estimatedMB * 0.85)) });
+    return true;
+  } catch (err) {
+    console.warn('Freeze failed for tab', tab.id, err);
+    return false;
+  }
+}
+
+async function parkTab(tab, reason = 'auto', estimatedMB = 110) {
+  if (!tab || !tab.id || isSystemUrl(tab.url)) return false;
+
+  const { parkedTabs = [] } = await chrome.storage.local.get('parkedTabs');
+  const norm = normalizeUrl(tab.url, true);
+
+  // Falls URL schon im Parkplatz liegt, aktualisieren wir Zeitstempel statt Duplikat anzulegen
+  const filtered = parkedTabs.filter((item) => normalizeUrl(item.url, true) !== norm);
+  filtered.unshift({
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    title: tab.title || extractDomain(tab.url) || tab.url,
+    url: tab.url,
+    favIconUrl: tab.favIconUrl || '',
+    parkedAt: Date.now(),
+    reason
+  });
+
+  // Maximal 500 geparkte Einträge aufbewahren
+  const trimmed = filtered.slice(0, 500);
+  await chrome.storage.local.set({ parkedTabs: trimmed });
+
+  try {
+    await chrome.tabs.remove(tab.id);
+    await incrementStats({ parked: 1, savedMB: tab.discarded ? 15 : Math.max(60, Math.round(estimatedMB)) });
+    return true;
+  } catch (err) {
+    console.warn('Park remove failed for tab', tab.id, err);
+    return false;
+  }
+}
+
+async function freezeOtherTabs(windowOnly = false) {
+  const settings = await getSettings();
+  const { formDirtyTabs, tabMemoryCache } = await getSessionState();
+  const query = windowOnly ? { currentWindow: true } : {};
+  const tabs = await chrome.tabs.query(query);
+
+  let count = 0;
+  for (const tab of tabs) {
+    if (tab.discarded || tab.active) continue;
+    const reason = getTabProtection(tab, settings, formDirtyTabs, 'freeze');
+    if (reason) continue;
+    const est = tabMemoryCache[tab.id]?.estimatedMB || 90;
+    if (await freezeTab(tab, est)) count++;
+  }
+  await updateBadge(settings);
+  return count;
+}
+
+async function parkOtherTabs(windowOnly = false) {
+  const settings = await getSettings();
+  const { formDirtyTabs, tabMemoryCache } = await getSessionState();
+  const query = windowOnly ? { currentWindow: true } : {};
+  const tabs = await chrome.tabs.query(query);
+
+  let count = 0;
+  for (const tab of tabs) {
+    if (tab.active) continue;
+    const reason = getTabProtection(tab, settings, formDirtyTabs, 'park');
+    if (reason) continue;
+    const est = tabMemoryCache[tab.id]?.estimatedMB || 110;
+    if (await parkTab(tab, 'manual', est)) count++;
+  }
+  await updateBadge(settings);
+  return count;
+}
+
+// ---------- Duplicate Tab Killer (Lautlos, ohne Pop-up) ----------
+
+async function handlePotentialDuplicate(tab) {
+  if (!tab || !tab.id || !tab.url || isSystemUrl(tab.url)) return;
+  if (processingDuplicates.has(tab.id)) return;
+
+  const settings = await getSettings();
+  if (!settings.autoCloseDuplicates) return;
+
+  processingDuplicates.add(tab.id);
+  try {
+    const query = settings.duplicatesScope === 'window' ? { windowId: tab.windowId } : {};
+    const allTabs = await chrome.tabs.query(query);
+    const targetUrl = normalizeUrl(tab.url, settings.ignoreUrlHash);
+
+    const existing = allTabs.find(
+      (t) =>
+        t.id !== tab.id &&
+        t.url &&
+        !isSystemUrl(t.url) &&
+        normalizeUrl(t.url, settings.ignoreUrlHash) === targetUrl
+    );
+
+    if (!existing) return;
+
+    // Bestehenden Tab behalten, doppelten Tab lautlos schließen
+    const wasActive = tab.active;
+    await chrome.tabs.remove(tab.id).catch(() => {});
+    await incrementStats({ duplicates: 1, savedMB: 85 });
+
+    if (wasActive && existing.id) {
+      await chrome.tabs.update(existing.id, { active: true }).catch(() => {});
+      if (existing.windowId !== tab.windowId) {
+        await chrome.windows.update(existing.windowId, { focused: true }).catch(() => {});
+      }
+    }
+  } finally {
+    setTimeout(() => processingDuplicates.delete(tab.id), 1500);
+  }
+}
+
+// ---------- RAM Measurement & Warning ----------
+
+async function measureTabMemory(tabId) {
+  try {
+    const resp = await chrome.tabs.sendMessage(tabId, { type: 'MEASURE_MEMORY' });
+    if (resp && typeof resp.estimatedMB === 'number') {
+      return {
+        estimatedMB: resp.estimatedMB,
+        jsHeapMB: resp.jsHeapMB || 0,
+        domNodes: resp.domNodes || 0,
+        formDirty: !!resp.formDirty,
+        updatedAt: Date.now()
+      };
+    }
+  } catch (_) {}
+  return null;
+}
+
+async function maybeWarnHighRam(tab, mem, settings, tabActivity) {
+  if (!settings.ramWarningEnabled) return;
+  if (!mem || mem.estimatedMB < settings.ramWarningThresholdMB) return;
+  if (tab.pinned && settings.pinnedMode === 'ignore') return;
+  if (isWhitelisted(tab.url, settings.whitelist)) return;
+  if (settings.protectAudible && tab.audible) return;
+
+  const entry = tabActivity[tab.id] || { lastActiveAt: Date.now() };
+  const now = Date.now();
+  // Maximal 1x alle 30 Minuten pro Tab warnen (kein Spam)
+  if (entry.warnedAt && now - entry.warnedAt < 30 * 60 * 1000) return;
+
+  entry.warnedAt = now;
+  tabActivity[tab.id] = entry;
+
+  const title = (tab.title || extractDomain(tab.url) || 'Tab').slice(0, 48);
+  const heapInfo = mem.jsHeapMB > 0 ? ` (JS-Heap: ${mem.jsHeapMB} MB)` : '';
+
+  try {
+    chrome.notifications.create(`ramwarn:${tab.id}:${now}`, {
+      type: 'basic',
+      iconUrl: 'icons/icon128.png',
+      title: `RAM-Warnung: ~${mem.estimatedMB} MB`,
+      message: `"${title}" verbraucht viel Speicher${heapInfo}.`,
+      buttons: [
+        { title: 'Tab jetzt einfrieren' },
+        { title: 'Ignorieren' }
+      ],
+      priority: 1
+    });
+  } catch (err) {
+    console.warn('Notification error:', err);
+  }
+}
+
+// ---------- Periodic Tick (Alarms) ----------
+
+async function runPeriodicCheck() {
+  const settings = await getSettings();
+  const state = await getSessionState();
+  const { tabActivity, formDirtyTabs, tabMemoryCache } = state;
+
+  const tabs = await chrome.tabs.query({});
+  const now = Date.now();
+  const activeTabIds = new Set();
+
+  for (const tab of tabs) {
+    if (!tab.id) continue;
+    activeTabIds.add(tab.id);
+
+    if (!tabActivity[tab.id]) {
+      tabActivity[tab.id] = { lastActiveAt: now };
+    }
+
+    if (tab.active) {
+      tabActivity[tab.id].lastActiveAt = now;
+    }
+
+    if (isSystemUrl(tab.url)) continue;
+
+    // 1) RAM-Messung für nicht-eingefrorene Tabs (für Warnung & Popup-Cache)
+    let mem = tabMemoryCache[tab.id];
+    if (!tab.discarded) {
+      const measured = await measureTabMemory(tab.id);
+      if (measured) {
+        mem = measured;
+        tabMemoryCache[tab.id] = measured;
+        if (measured.formDirty) formDirtyTabs[tab.id] = true;
+        await maybeWarnHighRam(tab, measured, settings, tabActivity);
+      }
+    }
+
+    if (tab.active) continue;
+
+    const inactiveMinutes = (now - (tabActivity[tab.id]?.lastActiveAt || now)) / 60000;
+
+    // Effektive Timer bestimmen (normal vs. angepinnt)
+    const isPinned = !!tab.pinned;
+    let freezeLimit = settings.freezeAfterMinutes;
+    let parkLimit = settings.parkAfterMinutes;
+
+    if (isPinned) {
+      if (settings.pinnedMode === 'ignore') continue;
+      freezeLimit = settings.pinnedFreezeMinutes;
+      parkLimit = settings.pinnedMode === 'custom_both' ? settings.pinnedParkMinutes : Infinity;
+    }
+
+    // Stufe 2: Auto-Parken prüfen (falls aktiviert und Zeit überschritten)
+    if (settings.parkEnabled && inactiveMinutes >= parkLimit) {
+      const parkBlockReason = getTabProtection(tab, settings, formDirtyTabs, 'park');
+      if (!parkBlockReason) {
+        await parkTab(tab, 'auto', mem?.estimatedMB || 110);
+        delete tabActivity[tab.id];
+        delete formDirtyTabs[tab.id];
+        delete tabMemoryCache[tab.id];
+        continue;
+      }
+    }
+
+    // Stufe 1: Aggressives Einfrieren prüfen
+    if (settings.freezeEnabled && !tab.discarded && inactiveMinutes >= freezeLimit) {
+      const freezeBlockReason = getTabProtection(tab, settings, formDirtyTabs, 'freeze');
+      if (!freezeBlockReason) {
+        await freezeTab(tab, mem?.estimatedMB || 90);
+      }
+    }
+  }
+
+  // Verwaiste Einträge geschlossener Tabs aufräumen
+  for (const idStr of Object.keys(tabActivity)) {
+    if (!activeTabIds.has(Number(idStr))) delete tabActivity[idStr];
+  }
+  for (const idStr of Object.keys(formDirtyTabs)) {
+    if (!activeTabIds.has(Number(idStr))) delete formDirtyTabs[idStr];
+  }
+  for (const idStr of Object.keys(tabMemoryCache)) {
+    if (!activeTabIds.has(Number(idStr))) delete tabMemoryCache[idStr];
+  }
+
+  await setSessionState({ tabActivity, formDirtyTabs, tabMemoryCache });
+  await updateBadge(settings);
+}
+
+async function updateBadge(settingsArg) {
+  const settings = settingsArg || (await getSettings());
+  try {
+    const tabs = await chrome.tabs.query({});
+    const frozenCount = tabs.filter((t) => t.discarded).length;
+
+    if (settings.ultraModeEnabled) {
+      await chrome.action.setBadgeText({ text: frozenCount > 0 ? `${frozenCount}U` : 'U' });
+      await chrome.action.setBadgeBackgroundColor({ color: '#10b981' });
+    } else if (frozenCount > 0) {
+      await chrome.action.setBadgeText({ text: String(frozenCount) });
+      await chrome.action.setBadgeBackgroundColor({ color: '#3b82f6' });
+    } else {
+      await chrome.action.setBadgeText({ text: '' });
+    }
+  } catch (_) {}
+}
+
+// ---------- Initialization & Event Listeners ----------
+
+async function initExtension() {
+  const settings = await getSettings();
+  await chrome.storage.local.set({ settings });
+  await applyUltraModeRules(settings);
+
+  // Alle offenen Tabs mit aktuellem Zeitstempel initialisieren
+  const { tabActivity } = await getSessionState();
+  const tabs = await chrome.tabs.query({});
+  const now = Date.now();
+  for (const tab of tabs) {
+    if (tab.id && !tabActivity[tab.id]) {
+      tabActivity[tab.id] = { lastActiveAt: now };
+    }
+  }
+  await setSessionState({ tabActivity });
+
+  await chrome.alarms.clear(ALARM_NAME);
+  chrome.alarms.create(ALARM_NAME, { periodInMinutes: 1 });
+  await updateBadge(settings);
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  initExtension();
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  initExtension();
+});
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === ALARM_NAME) {
+    runPeriodicCheck();
+  }
+});
+
+chrome.tabs.onActivated.addListener(async ({ tabId }) => {
+  const { tabActivity } = await getSessionState();
+  tabActivity[tabId] = { ...(tabActivity[tabId] || {}), lastActiveAt: Date.now() };
+  await setSessionState({ tabActivity });
+  await updateBadge();
+});
+
+chrome.tabs.onCreated.addListener(async (tab) => {
+  if (!tab.id) return;
+  const { tabActivity } = await getSessionState();
+  tabActivity[tab.id] = { lastActiveAt: Date.now() };
+  await setSessionState({ tabActivity });
+});
+
+chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
+  if (changeInfo.status === 'loading') {
+    const { formDirtyTabs } = await getSessionState();
+    if (formDirtyTabs[tabId]) {
+      delete formDirtyTabs[tabId];
+      await setSessionState({ formDirtyTabs });
+    }
+  }
+
+  if (changeInfo.url || changeInfo.status === 'complete') {
+    handlePotentialDuplicate(tab);
+  }
+
+  if (typeof changeInfo.discarded === 'boolean') {
+    updateBadge();
+  }
+});
+
+chrome.tabs.onRemoved.addListener(async (tabId) => {
+  const { tabActivity, formDirtyTabs, tabMemoryCache } = await getSessionState();
+  delete tabActivity[tabId];
+  delete formDirtyTabs[tabId];
+  delete tabMemoryCache[tabId];
+  await setSessionState({ tabActivity, formDirtyTabs, tabMemoryCache });
+  await updateBadge();
+});
+
+chrome.notifications.onButtonClicked.addListener(async (notificationId, buttonIndex) => {
+  if (!notificationId.startsWith('ramwarn:')) return;
+  const parts = notificationId.split(':');
+  const tabId = Number(parts[1]);
+  chrome.notifications.clear(notificationId);
+
+  if (buttonIndex === 0 && tabId) {
+    try {
+      const tab = await chrome.tabs.get(tabId);
+      if (tab && !tab.active) {
+        const { tabMemoryCache } = await getSessionState();
+        await freezeTab(tab, tabMemoryCache[tabId]?.estimatedMB || 180);
+        await updateBadge();
+      } else if (tab && tab.active) {
+        // Aktiven Tab kann Chrome nicht direkt discarden – zu anderem Tab wechseln falls vorhanden
+        const allTabs = await chrome.tabs.query({ windowId: tab.windowId });
+        const other = allTabs.find((t) => t.id !== tab.id);
+        if (other) {
+          await chrome.tabs.update(other.id, { active: true });
+          await freezeTab(tab, 180);
+          await updateBadge();
+        }
+      }
+    } catch (_) {}
+  } else if (buttonIndex === 1 && tabId) {
+    // 60 Minuten Ruhe für diesen Tab
+    const { tabActivity } = await getSessionState();
+    tabActivity[tabId] = {
+      ...(tabActivity[tabId] || { lastActiveAt: Date.now() }),
+      warnedAt: Date.now() + 30 * 60 * 1000
+    };
+    await setSessionState({ tabActivity });
+  }
+});
+
+chrome.commands.onCommand.addListener(async (command) => {
+  if (command === 'freeze-others') {
+    await freezeOtherTabs(false);
+  } else if (command === 'park-others') {
+    await parkOtherTabs(false);
+  } else if (command === 'open-parkplatz') {
+    chrome.tabs.create({ url: chrome.runtime.getURL('parkplatz.html') });
+  }
+});
+
+// ---------- Messages from Content Scripts & UI ----------
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  (async () => {
+    if (msg.type === 'FORM_DIRTY' && sender.tab?.id) {
+      const { formDirtyTabs } = await getSessionState();
+      if (msg.dirty) {
+        formDirtyTabs[sender.tab.id] = true;
+      } else {
+        delete formDirtyTabs[sender.tab.id];
+      }
+      await setSessionState({ formDirtyTabs });
+      sendResponse({ ok: true });
+      return;
+    }
+
+    if (msg.type === 'GET_PAGE_ULTRA_STATE') {
+      const settings = await getSettings();
+      const whitelisted = isWhitelisted(sender.tab?.url || '', settings.whitelist);
+      sendResponse({
+        blockAutoplay: settings.ultraModeEnabled && settings.ultraBlockAutoplay && !whitelisted
+      });
+      return;
+    }
+
+    if (msg.type === 'GET_DASHBOARD_DATA') {
+      const settings = await getSettings();
+      const stats = await getStats();
+      const { parkedTabs = [] } = await chrome.storage.local.get('parkedTabs');
+      const { tabActivity, formDirtyTabs, tabMemoryCache } = await getSessionState();
+      const tabs = await chrome.tabs.query({});
+
+      // Aktive / nicht-eingefrorene Tabs kurz frisch vermessen (parallel mit kurzem Timeout)
+      const measuredMap = { ...tabMemoryCache };
+      await Promise.all(
+        tabs
+          .filter((t) => !t.discarded && !isSystemUrl(t.url))
+          .slice(0, 25)
+          .map(async (t) => {
+            const m = await Promise.race([
+              measureTabMemory(t.id),
+              new Promise((r) => setTimeout(() => r(null), 250))
+            ]);
+            if (m) measuredMap[t.id] = m;
+          })
+      );
+      await setSessionState({ tabMemoryCache: measuredMap });
+
+      const tabList = tabs
+        .filter((t) => !isSystemUrl(t.url))
+        .map((t) => {
+          const m = measuredMap[t.id] || null;
+          return {
+            id: t.id,
+            title: t.title || extractDomain(t.url) || 'Tab',
+            url: t.url,
+            domain: extractDomain(t.url),
+            favIconUrl: t.favIconUrl || '',
+            active: t.active,
+            pinned: t.pinned,
+            audible: t.audible,
+            discarded: t.discarded,
+            formDirty: !!formDirtyTabs[t.id],
+            whitelisted: isWhitelisted(t.url, settings.whitelist),
+            estimatedMB: t.discarded ? 0 : (m?.estimatedMB || 0),
+            jsHeapMB: t.discarded ? 0 : (m?.jsHeapMB || 0),
+            lastActiveAt: tabActivity[t.id]?.lastActiveAt || Date.now()
+          };
+        })
+        .sort((a, b) => b.estimatedMB - a.estimatedMB);
+
+      const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+
+      sendResponse({
+        settings,
+        stats,
+        parkedCount: parkedTabs.length,
+        totalTabs: tabs.length,
+        frozenCount: tabs.filter((t) => t.discarded).length,
+        activeTab: activeTab
+          ? {
+              id: activeTab.id,
+              url: activeTab.url || '',
+              domain: extractDomain(activeTab.url || ''),
+              isSystem: isSystemUrl(activeTab.url || ''),
+              whitelisted: isWhitelisted(activeTab.url || '', settings.whitelist)
+            }
+          : null,
+        tabs: tabList
+      });
+      return;
+    }
+
+    if (msg.type === 'FREEZE_OTHERS') {
+      const count = await freezeOtherTabs(!!msg.windowOnly);
+      sendResponse({ count });
+      return;
+    }
+
+    if (msg.type === 'PARK_OTHERS') {
+      const count = await parkOtherTabs(!!msg.windowOnly);
+      sendResponse({ count });
+      return;
+    }
+
+    if (msg.type === 'FREEZE_TAB') {
+      const tab = await chrome.tabs.get(msg.tabId).catch(() => null);
+      const ok = tab ? await freezeTab(tab, msg.estimatedMB || 90) : false;
+      await updateBadge();
+      sendResponse({ ok });
+      return;
+    }
+
+    if (msg.type === 'PARK_TAB') {
+      const tab = await chrome.tabs.get(msg.tabId).catch(() => null);
+      const ok = tab ? await parkTab(tab, 'manual', msg.estimatedMB || 110) : false;
+      await updateBadge();
+      sendResponse({ ok });
+      return;
+    }
+
+    if (msg.type === 'TOGGLE_WHITELIST_DOMAIN') {
+      const domain = sanitizeDomain(msg.domain);
+      if (!domain) {
+        sendResponse({ ok: false });
+        return;
+      }
+      const settings = await getSettings();
+      const exists = settings.whitelist.some((d) => sanitizeDomain(d) === domain);
+      if (exists) {
+        settings.whitelist = settings.whitelist.filter((d) => sanitizeDomain(d) !== domain);
+      } else {
+        settings.whitelist = [...settings.whitelist, domain];
+      }
+      await saveSettings(settings);
+      sendResponse({ ok: true, whitelisted: !exists });
+      return;
+    }
+
+    if (msg.type === 'TOGGLE_ULTRA_MODE') {
+      const settings = await getSettings();
+      settings.ultraModeEnabled = !!msg.enabled;
+      await saveSettings(settings);
+      sendResponse({ ok: true, ultraModeEnabled: settings.ultraModeEnabled });
+      return;
+    }
+
+    if (msg.type === 'SAVE_SETTINGS') {
+      const saved = await saveSettings(msg.settings);
+      sendResponse({ ok: true, settings: saved });
+      return;
+    }
+
+    if (msg.type === 'GET_SETTINGS') {
+      const settings = await getSettings();
+      sendResponse({ settings });
+      return;
+    }
+
+    if (msg.type === 'RESET_STATS') {
+      await chrome.storage.local.set({ stats: { ...DEFAULT_STATS } });
+      sendResponse({ ok: true });
+      return;
+    }
+
+    sendResponse({ ok: false });
+  })();
+
+  return true;
+});

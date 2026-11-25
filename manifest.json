@@ -1,0 +1,85 @@
+{
+  "manifest_version": 3,
+  "name": "RAM Guard – Hybrid Tab & Memory Saver",
+  "version": "1.0.0",
+  "description": "Spart maximal RAM durch 2-Stufen-Hybrid (Einfrieren + Tab-Parkplatz), stillen Duplikat-Schließer, Formularschutz, RAM-Warnung und Ultra-Sparmodus.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "tabs",
+    "storage",
+    "alarms",
+    "notifications",
+    "declarativeNetRequest"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "RAM Guard – RAM sparen",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "options_page": "options.html",
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "ruleset_trackers",
+        "enabled": false,
+        "path": "rules/trackers.json"
+      },
+      {
+        "id": "ruleset_fonts",
+        "enabled": false,
+        "path": "rules/fonts.json"
+      },
+      {
+        "id": "ruleset_media",
+        "enabled": false,
+        "path": "rules/media.json"
+      }
+    ]
+  },
+  "commands": {
+    "freeze-others": {
+      "suggested_key": {
+        "default": "Alt+Shift+F"
+      },
+      "description": "Alle anderen Tabs sofort einfrieren"
+    },
+    "park-others": {
+      "suggested_key": {
+        "default": "Alt+Shift+P"
+      },
+      "description": "Alle anderen Tabs sofort in den Parkplatz verschieben"
+    },
+    "open-parkplatz": {
+      "suggested_key": {
+        "default": "Alt+Shift+O"
+      },
+      "description": "Tab-Parkplatz öffnen"
+    }
+  }
+}
