@@ -849,30 +849,6 @@ chrome.tabs.onCreated.addListener(async (tab) => {
   const { tabActivity } = await getSessionState();
   tabActivity[tab.id] = { lastActiveAt: Date.now() };
   await setSessionState({ tabActivity });
-
-  const isDefaultNewTab =
-    tab.pendingUrl === 'chrome://newtab/' ||
-    tab.url === 'chrome://newtab/' ||
-    tab.pendingUrl === 'chrome://newtab' ||
-    tab.url === 'chrome://newtab';
-  if (isDefaultNewTab && !tab.incognito) {
-    const settings = await getSettings();
-    if (settings.customNewTabEnabled) {
-      // Neuen Tab direkt auf newtab.html öffnen & leeren chrome://newtab schließen ->
-      // Chrome setzt den Cursor automatisch in unsere Suchleiste statt in die Adressleiste!
-      try {
-        await chrome.tabs.create({
-          url: chrome.runtime.getURL('newtab.html'),
-          index: tab.index,
-          windowId: tab.windowId,
-          active: true
-        });
-        await chrome.tabs.remove(tab.id).catch(() => {});
-      } catch (_) {
-        chrome.tabs.update(tab.id, { url: chrome.runtime.getURL('newtab.html') }).catch(() => {});
-      }
-    }
-  }
 });
 
 chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {

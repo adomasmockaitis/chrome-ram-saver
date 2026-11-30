@@ -1658,10 +1658,24 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 
 (async () => {
+  const data = await chrome.storage.local.get(['parkedTabs', 'newTabShortcuts', 'settings', 'omniboxShortcuts']);
+
+  // Falls der Nutzer "Apple Liquid-Glass Neuer Tab" ausgeschaltet hat -> direkt auf Chromes Standard-Neuer-Tab weiterleiten
+  if (data.settings && data.settings.customNewTabEnabled === false) {
+    try {
+      const tab = await chrome.tabs.getCurrent();
+      if (tab?.id) {
+        await chrome.tabs.update(tab.id, { url: 'chrome://new-tab-page' });
+        return;
+      }
+    } catch (_) {}
+    window.location.replace('https://www.google.com');
+    return;
+  }
+
   updateClock();
   setInterval(updateClock, 15000);
 
-  const data = await chrome.storage.local.get(['parkedTabs', 'newTabShortcuts', 'settings', 'omniboxShortcuts']);
   parkedTabs = data.parkedTabs || [];
   learnedShortcuts = data.omniboxShortcuts || {};
   parkAutoDeleteHours = Number(data.settings?.parkAutoDeleteHours ?? 72);
