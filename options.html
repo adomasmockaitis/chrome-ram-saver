@@ -13,7 +13,7 @@
         <img src="icons/icon128.png" alt="RAM Guard">
         <div>
           <h1>Einstellungen</h1>
-          <p>RAM Guard · Version 1.1</p>
+          <p>RAM Guard · Version 1.2</p>
         </div>
       </div>
       <div style="display:flex; gap:8px;">
@@ -86,12 +86,28 @@
       <div class="card">
         <div class="row">
           <div class="row-leading">
+            <div class="icon-badge bg-blue">
+              <svg viewBox="0 0 24 24"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
+            </div>
+            <div class="row-info">
+              <label for="syncParkedToBookmarks">Direkt in der normalen Chrome-Adressleiste vorschlagen</label>
+              <small>Synchronisiert geparkte Tabs mit dem deutlichen Präfix <strong>[📦 Parkplatz]</strong> in <em>Weitere Lesezeichen</em>. Wenn du einfach „youtube“ in die Adressleiste tippst, schlägt Chrome sie sofort neben Google vor – ganz ohne Kürzel!</small>
+            </div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="syncParkedToBookmarks">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="row">
+          <div class="row-leading">
             <div class="icon-badge bg-teal">
               <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
             </div>
             <div class="row-info">
-              <label for="suggestParkedOnVisit">Beim Website-Besuch geparkte Tabs vorschlagen</label>
-              <small>Öffnest du z. B. YouTube und es liegen noch geparkte YouTube-Tabs im Parkplatz, schlägt RAM Guard per Liquid-Glass-Banner vor, sie direkt wieder hervorzuholen.</small>
+              <label for="suggestParkedOnVisit">Liquid-Glass-Banner auf Websites &amp; in der Google-Suche</label>
+              <small>Zeigt oben rechts eine deutliche „Aus deinem Tab-Parkplatz“-Karte, sobald du auf Google suchst oder eine Domain mit geparkten Tabs öffnest.</small>
             </div>
           </div>
           <label class="switch">

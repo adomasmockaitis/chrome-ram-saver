@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "RAM Guard – Hybrid Tab & Memory Saver",
-  "version": "1.1.0",
-  "description": "Spart maximal RAM im Apple Liquid-Glass-Design: 2-Stufen-Hybrid (Einfrieren + Tab-Parkplatz), Parkplatz-Vorschläge, stiller Duplikat-Schließer, Formularschutz & Ultra-Sparmodus.",
+  "version": "1.2.0",
+  "description": "Spart maximal RAM im Apple Liquid-Glass-Design: 2-Stufen-Hybrid (Einfrieren + Tab-Parkplatz), Adressleisten- & Such-Vorschläge, stiller Duplikat-Schließer, Formularschutz & Ultra-Sparmodus.",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -16,6 +16,7 @@
     "storage",
     "alarms",
     "notifications",
+    "bookmarks",
     "declarativeNetRequest"
   ],
   "host_permissions": [

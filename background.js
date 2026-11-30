@@ -14,6 +14,7 @@ const DEFAULT_SETTINGS = {
   protectAudible: true,
   protectForms: true,
   suggestParkedOnVisit: true,
+  syncParkedToBookmarks: true,
 
   autoCloseDuplicates: true,
   duplicatesScope: 'all', // 'all' | 'window'
@@ -40,7 +41,10 @@ const DEFAULT_STATS = {
 
 const ALARM_NAME = 'ramguard-tick';
 const ALLOW_RULE_ID = 9000;
+const BOOKMARK_FOLDER_NAME = '📦 RAM Guard Parkplatz';
+const BOOKMARK_TITLE_PREFIX = '[📦 Parkplatz] ';
 const processingDuplicates = new Set();
+let bookmarkSyncPromise = Promise.resolve();
 
 // ---------- Storage Helpers ----------
 
@@ -53,6 +57,7 @@ async function saveSettings(newSettings) {
   const merged = { ...DEFAULT_SETTINGS, ...newSettings };
   await chrome.storage.local.set({ settings: merged });
   await applyUltraModeRules(merged);
+  await syncParkedBookmarks(merged);
   await updateBadge(merged);
   return merged;
 }
@@ -306,6 +311,89 @@ async function removeParkedByUrl(url) {
   if (remaining.length !== parkedTabs.length) {
     await chrome.storage.local.set({ parkedTabs: remaining });
   }
+}
+
+// ---------- Chrome Adressleisten-Sync über eigenen Parkplatz-Lesezeichenordner ----------
+// Dadurch schlägt Chrome beim ganz normalen Eintippen (z. B. "youtube") sofort
+// "[📦 Parkplatz] ..." direkt neben den Google-Vorschlägen vor – ganz ohne Kürzel!
+
+async function getOtherBookmarksParentId() {
+  const tree = await chrome.bookmarks.getTree();
+  const rootChildren = tree?.[0]?.children || [];
+  // ID "2" ist in Chrome standardmäßig "Weitere Lesezeichen" (lässt Lesezeichenleiste sauber!)
+  const other = rootChildren.find((c) => c.id === '2') || rootChildren[rootChildren.length - 1];
+  return other?.id || '1';
+}
+
+async function findParkplatzBookmarkFolder() {
+  const results = await chrome.bookmarks.search({ title: BOOKMARK_FOLDER_NAME });
+  return results.find((node) => !node.url) || null;
+}
+
+function syncParkedBookmarks(settingsArg) {
+  bookmarkSyncPromise = bookmarkSyncPromise
+    .then(async () => {
+      if (!chrome.bookmarks) return;
+      const settings = settingsArg || (await getSettings());
+      const existingFolder = await findParkplatzBookmarkFolder();
+
+      if (!settings.syncParkedToBookmarks) {
+        if (existingFolder) {
+          await chrome.bookmarks.removeTree(existingFolder.id).catch(() => {});
+        }
+        return;
+      }
+
+      const { parkedTabs = [] } = await chrome.storage.local.get('parkedTabs');
+      let folderId = existingFolder?.id;
+
+      if (!folderId) {
+        if (parkedTabs.length === 0) return;
+        const parentId = await getOtherBookmarksParentId();
+        const created = await chrome.bookmarks.create({
+          parentId,
+          title: BOOKMARK_FOLDER_NAME
+        });
+        folderId = created.id;
+      }
+
+      const children = await chrome.bookmarks.getChildren(folderId);
+      const desiredByNorm = new Map();
+      for (const item of parkedTabs) {
+        if (!item?.url || isSystemUrl(item.url)) continue;
+        const norm = normalizeUrl(item.url, true);
+        if (!desiredByNorm.has(norm)) desiredByNorm.set(norm, item);
+      }
+
+      const existingByNorm = new Map();
+      for (const child of children) {
+        if (!child.url) continue;
+        const norm = normalizeUrl(child.url, true);
+        if (!desiredByNorm.has(norm) || existingByNorm.has(norm)) {
+          await chrome.bookmarks.remove(child.id).catch(() => {});
+        } else {
+          existingByNorm.set(norm, child);
+        }
+      }
+
+      for (const [norm, item] of desiredByNorm.entries()) {
+        const cleanTitle = (item.title || extractDomain(item.url) || item.url).replace(/^\[📦 Parkplatz\]\s*/i, '');
+        const wantedTitle = `${BOOKMARK_TITLE_PREFIX}${cleanTitle}`;
+        const existing = existingByNorm.get(norm);
+        if (!existing) {
+          await chrome.bookmarks.create({
+            parentId: folderId,
+            title: wantedTitle,
+            url: item.url
+          }).catch(() => {});
+        } else if (existing.title !== wantedTitle) {
+          await chrome.bookmarks.update(existing.id, { title: wantedTitle }).catch(() => {});
+        }
+      }
+    })
+    .catch((err) => console.warn('RAM Guard bookmark sync error:', err));
+
+  return bookmarkSyncPromise;
 }
 
 async function freezeOtherTabs(windowOnly = false) {
@@ -632,6 +720,7 @@ async function initExtension() {
   const settings = await getSettings();
   await chrome.storage.local.set({ settings });
   await applyUltraModeRules(settings);
+  await syncParkedBookmarks(settings);
 
   const { tabActivity } = await getSessionState();
   const tabs = await chrome.tabs.query({});
@@ -654,6 +743,12 @@ chrome.runtime.onInstalled.addListener(() => {
 
 chrome.runtime.onStartup.addListener(() => {
   initExtension();
+});
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.parkedTabs) {
+    syncParkedBookmarks();
+  }
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
@@ -817,6 +912,39 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           id: m.id,
           title: m.title,
           url: m.url,
+          favIconUrl: m.favIconUrl || '',
+          parkedAt: m.parkedAt
+        }))
+      });
+      return;
+    }
+
+    // Live-Suche im Tab-Parkplatz (z. B. beim Tippen in der Google-Suche)
+    if (msg.type === 'SEARCH_PARKED_TABS') {
+      const settings = await getSettings();
+      if (!settings.suggestParkedOnVisit) {
+        sendResponse({ matches: [], totalMatches: 0 });
+        return;
+      }
+      const q = (msg.query || '').trim().toLowerCase();
+      if (q.length < 2) {
+        sendResponse({ matches: [], totalMatches: 0 });
+        return;
+      }
+      const tokens = q.split(/\s+/).filter((t) => t.length >= 2);
+      const { parkedTabs = [] } = await chrome.storage.local.get('parkedTabs');
+      const matches = parkedTabs.filter((item) => {
+        const hay = `${item.title || ''} ${item.url || ''}`.toLowerCase();
+        return tokens.every((tok) => hay.includes(tok));
+      });
+      sendResponse({
+        query: msg.query.trim(),
+        totalMatches: matches.length,
+        matches: matches.slice(0, 4).map((m) => ({
+          id: m.id,
+          title: m.title,
+          url: m.url,
+          domain: extractDomain(m.url),
           favIconUrl: m.favIconUrl || '',
           parkedAt: m.parkedAt
         }))

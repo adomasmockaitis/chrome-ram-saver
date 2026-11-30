@@ -61,6 +61,7 @@ function populateForm(s) {
   $('parkAfterMinutes').value = s.parkAfterMinutes;
 
   $('suggestParkedOnVisit').checked = s.suggestParkedOnVisit !== false;
+  $('syncParkedToBookmarks').checked = s.syncParkedToBookmarks !== false;
 
   $('pinnedMode').value = s.pinnedMode || 'ignore';
   $('pinnedFreezeMinutes').value = s.pinnedFreezeMinutes;
@@ -100,6 +101,7 @@ async function saveAll(toastText = 'Einstellungen gesichert') {
     parkAfterMinutes: parkMin,
 
     suggestParkedOnVisit: $('suggestParkedOnVisit').checked,
+    syncParkedToBookmarks: $('syncParkedToBookmarks').checked,
 
     pinnedMode: $('pinnedMode').value,
     pinnedFreezeMinutes: pinnedFreezeMin,
