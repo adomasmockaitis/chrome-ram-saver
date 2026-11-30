@@ -9,23 +9,25 @@ const DEFAULT_SHORTCUTS = [
 
 // Bekannte Standard-Websites für sofortige #1-Erkennung beim Eintippen (z. B. "you" -> youtube.com)
 const KNOWN_SITES = [
-  { name: 'YouTube', host: 'youtube.com', url: 'https://www.youtube.com' },
+  { name: 'YouTube', host: 'youtube.com', url: 'https://www.youtube.com', searchUrl: 'https://www.youtube.com/results?search_query=', triggers: ['youtube', 'yt'] },
   { name: 'YouTube Studio', host: 'studio.youtube.com', url: 'https://studio.youtube.com' },
-  { name: 'GitHub', host: 'github.com', url: 'https://github.com' },
-  { name: 'Gmail', host: 'mail.google.com', url: 'https://mail.google.com' },
-  { name: 'Google Drive', host: 'drive.google.com', url: 'https://drive.google.com' },
+  { name: 'GitHub', host: 'github.com', url: 'https://github.com', searchUrl: 'https://github.com/search?q=', triggers: ['github', 'gh'] },
+  { name: 'Gmail', host: 'mail.google.com', url: 'https://mail.google.com', searchUrl: 'https://mail.google.com/mail/u/0/#search/', triggers: ['gmail'] },
+  { name: 'Google Drive', host: 'drive.google.com', url: 'https://drive.google.com', searchUrl: 'https://drive.google.com/drive/search?q=', triggers: ['drive'] },
   { name: 'WhatsApp Web', host: 'web.whatsapp.com', url: 'https://web.whatsapp.com' },
-  { name: 'Spotify', host: 'open.spotify.com', url: 'https://open.spotify.com' },
+  { name: 'Spotify', host: 'open.spotify.com', url: 'https://open.spotify.com', searchUrl: 'https://open.spotify.com/search/', triggers: ['spotify'] },
   { name: 'ChatGPT', host: 'chatgpt.com', url: 'https://chatgpt.com' },
-  { name: 'Reddit', host: 'reddit.com', url: 'https://www.reddit.com' },
+  { name: 'Reddit', host: 'reddit.com', url: 'https://www.reddit.com', searchUrl: 'https://www.reddit.com/search/?q=', triggers: ['reddit'] },
   { name: 'Discord', host: 'discord.com', url: 'https://discord.com/app' },
-  { name: 'Twitch', host: 'twitch.tv', url: 'https://www.twitch.tv' },
-  { name: 'Netflix', host: 'netflix.com', url: 'https://www.netflix.com' },
-  { name: 'Amazon', host: 'amazon.de', url: 'https://www.amazon.de' },
-  { name: 'Wikipedia', host: 'de.wikipedia.org', url: 'https://de.wikipedia.org' },
+  { name: 'Twitch', host: 'twitch.tv', url: 'https://www.twitch.tv', searchUrl: 'https://www.twitch.tv/search?term=', triggers: ['twitch'] },
+  { name: 'Netflix', host: 'netflix.com', url: 'https://www.netflix.com', searchUrl: 'https://www.netflix.com/search?q=', triggers: ['netflix'] },
+  { name: 'Amazon', host: 'amazon.de', url: 'https://www.amazon.de', searchUrl: 'https://www.amazon.de/s?k=', triggers: ['amazon'] },
+  { name: 'Wikipedia', host: 'de.wikipedia.org', url: 'https://de.wikipedia.org', searchUrl: 'https://de.wikipedia.org/w/index.php?search=', triggers: ['wikipedia', 'wiki'] },
   { name: 'Instagram', host: 'instagram.com', url: 'https://www.instagram.com' },
-  { name: 'X / Twitter', host: 'x.com', url: 'https://x.com' }
+  { name: 'X / Twitter', host: 'x.com', url: 'https://x.com', searchUrl: 'https://x.com/search?q=', triggers: ['twitter', 'x.com'] }
 ];
+
+let activeSiteSearch = null;
 
 let parkedTabs = [];
 let shortcuts = [];
@@ -301,16 +303,138 @@ function executeResult(res) {
   }
 }
 
+function setSiteSearch(site) {
+  activeSiteSearch = site;
+  const chip = $('siteSearchChip');
+  const input = $('searchInput');
+  if (site) {
+    $('siteChipIcon').src = getFavicon(site.url);
+    $('siteChipLabel').textContent = `In ${site.name} suchen`;
+    chip.classList.remove('hidden');
+    input.placeholder = `Auf ${site.name} suchen…`;
+  } else {
+    chip.classList.add('hidden');
+    input.placeholder = 'Website, Tab-Parkplatz oder Google durchsuchen…';
+  }
+}
+
+$('btnClearSiteChip').addEventListener('click', () => {
+  setSiteSearch(null);
+  renderSearchResults();
+  $('searchInput').focus();
+});
+
 function renderSearchResults() {
   const raw = $('searchInput').value;
   const q = raw.trim();
   const panel = $('resultsPanel');
-  $('btnClearSearch').classList.toggle('hidden', raw.length === 0);
+  $('btnClearSearch').classList.toggle('hidden', raw.length === 0 && !activeSiteSearch);
 
-  if (!q) {
+  if (!q && !activeSiteSearch) {
     hideResultsPanel();
     flatResults = [];
     selectedIndex = 0;
+    return;
+  }
+
+  // Sonderfall: Aktive Seiten-Suche (z. B. "youtube" + Leertaste -> "In YouTube suchen")
+  if (activeSiteSearch) {
+    const targetUrl = q
+      ? `${activeSiteSearch.searchUrl}${encodeURIComponent(q)}`
+      : activeSiteSearch.url;
+    const parkedOnSite = parkedTabs
+      .filter((item) => {
+        const clean = formatCleanLink(item.url, 220).toLowerCase();
+        if (!clean.includes(activeSiteSearch.host)) return false;
+        if (!q) return true;
+        return clean.includes(q.toLowerCase()) || (item.title || '').toLowerCase().includes(q.toLowerCase());
+      })
+      .slice(0, 4);
+
+    flatResults = [];
+    panel.innerHTML = '';
+    const inner = document.createElement('div');
+    inner.className = 'results-inner';
+    selectionPillEl = document.createElement('div');
+    selectionPillEl.className = 'selection-pill';
+    inner.appendChild(selectionPillEl);
+    panel.appendChild(inner);
+
+    const addSiteGroup = (label, isPark, items) => {
+      const group = document.createElement('div');
+      group.className = 'res-group';
+      const head = document.createElement('div');
+      head.className = `res-group-label${isPark ? ' park-label' : ''}`;
+      head.textContent = label;
+      group.appendChild(head);
+      for (const item of items) {
+        const idx = flatResults.length;
+        flatResults.push(item);
+        const row = document.createElement('div');
+        row.className = `res-item${idx === selectedIndex ? ' selected' : ''}`;
+        row.dataset.index = String(idx);
+        const iconBox = document.createElement('div');
+        iconBox.className = `res-icon ${item.kind}`;
+        const img = document.createElement('img');
+        img.src = item.iconImg;
+        img.onerror = () => { img.src = 'icons/icon48.png'; };
+        iconBox.appendChild(img);
+        const textWrap = document.createElement('div');
+        textWrap.className = 'res-text';
+        const prim = document.createElement('div');
+        prim.className = 'res-primary';
+        prim.textContent = item.primary;
+        const sec = document.createElement('div');
+        sec.className = 'res-secondary';
+        sec.textContent = item.secondary;
+        textWrap.appendChild(prim);
+        textWrap.appendChild(sec);
+        const badge = document.createElement('span');
+        badge.className = `res-badge${isPark ? ' park' : ''}`;
+        badge.textContent = item.badge;
+        row.appendChild(iconBox);
+        row.appendChild(textWrap);
+        row.appendChild(badge);
+        row.addEventListener('pointerenter', () => {
+          selectedIndex = idx;
+          updateSelectedHighlight(true);
+        });
+        row.addEventListener('click', () => executeResult(item));
+        group.appendChild(row);
+      }
+      inner.appendChild(group);
+    };
+
+    addSiteGroup(`Suche auf ${activeSiteSearch.name}`, false, [
+      {
+        kind: 'site',
+        primary: q ? `${q}` : `${activeSiteSearch.name} öffnen`,
+        secondary: q ? `Direkt auf ${activeSiteSearch.host} suchen` : activeSiteSearch.host,
+        url: targetUrl,
+        iconImg: getFavicon(activeSiteSearch.url),
+        badge: activeSiteSearch.name
+      }
+    ]);
+
+    if (parkedOnSite.length > 0) {
+      addSiteGroup(
+        `Geparkt auf ${activeSiteSearch.name} (${parkedOnSite.length})`,
+        true,
+        parkedOnSite.map((m) => ({
+          kind: 'parked',
+          item: m,
+          primary: formatCleanLink(m.url, 62),
+          secondary: `${m.title || ''} · Geparkt ${formatRelativeTime(m.parkedAt)}`,
+          url: m.url,
+          iconImg: m.favIconUrl || getFavicon(m.url),
+          badge: 'Aus Parkplatz holen'
+        }))
+      );
+    }
+
+    if (selectedIndex >= flatResults.length) selectedIndex = 0;
+    showResultsPanel();
+    updateSelectedHighlight(false);
     return;
   }
 
@@ -601,12 +725,47 @@ document.addEventListener('click', (e) => {
 });
 
 $('searchInput').addEventListener('keydown', (e) => {
+  // "youtube" + Leertaste -> Site-Search-Chip aktivieren ("In YouTube suchen")
+  if (e.key === ' ' && !activeSiteSearch) {
+    const word = $('searchInput').value.trim().toLowerCase();
+    const matchedSite = KNOWN_SITES.find(
+      (s) => s.searchUrl && (s.triggers?.includes(word) || s.host === word)
+    );
+    if (matchedSite) {
+      e.preventDefault();
+      $('searchInput').value = '';
+      selectedIndex = 0;
+      setSiteSearch(matchedSite);
+      renderSearchResults();
+      return;
+    }
+  }
+
+  // Backspace bei leerem Feld entfernt den Site-Search-Chip wieder
+  if (e.key === 'Backspace' && activeSiteSearch && $('searchInput').value === '') {
+    e.preventDefault();
+    setSiteSearch(null);
+    renderSearchResults();
+    return;
+  }
+
   if (e.key === 'Escape') {
     $('searchInput').value = '';
+    setSiteSearch(null);
     renderSearchResults();
     return;
   }
   if (flatResults.length === 0) return;
+
+  // Tab = nach unten durch Vorschläge, Shift+Tab = nach oben
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    selectedIndex = e.shiftKey
+      ? (selectedIndex - 1 + flatResults.length) % flatResults.length
+      : (selectedIndex + 1) % flatResults.length;
+    updateSelectedHighlight(true);
+    return;
+  }
 
   if (e.key === 'ArrowDown') {
     e.preventDefault();
@@ -624,6 +783,7 @@ $('searchInput').addEventListener('keydown', (e) => {
 
 $('btnClearSearch').addEventListener('click', () => {
   $('searchInput').value = '';
+  setSiteSearch(null);
   renderSearchResults();
   $('searchInput').focus();
 });

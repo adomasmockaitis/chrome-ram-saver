@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <style>
+    .fg { fill: #5F6368; }
+    .fg-soft { fill: #5F6368; opacity: 0.42; }
+    @media (prefers-color-scheme: dark) {
+      .fg { fill: #C4C7C5; }
+      .fg-soft { fill: #C4C7C5; opacity: 0.42; }
+    }
+  </style>
+  <!-- Hintere schwebende Tab-Ebene -->
+  <rect class="fg-soft" x="5.5" y="2.5" width="13" height="3.2" rx="1.6"/>
+  <!-- Haupt-Tab/Memory-Rahmen mit zentralem Core-Ausschnitt -->
+  <path class="fg" fill-rule="evenodd" d="M6.2 7.2h11.6A3.2 3.2 0 0 1 21 10.4v7.4a3.2 3.2 0 0 1-3.2 3.2H6.2A3.2 3.2 0 0 1 3 17.8v-7.4a3.2 3.2 0 0 1 3.2-3.2ZM12 10.5l3.6 3.6-3.6 3.6-3.6-3.6 3.6-3.6Z"/>
+</svg>

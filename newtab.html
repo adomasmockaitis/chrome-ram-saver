@@ -2,7 +2,8 @@
 <html lang="de">
 <head>
   <meta charset="UTF-8">
-  <title>Neuer Tab – RAM Guard</title>
+  <title>Neuer Tab</title>
+  <link rel="icon" type="image/svg+xml" href="icons/newtab-favicon.svg">
   <link rel="stylesheet" href="newtab.css">
 </head>
 <body class="layout-top-left">
@@ -45,6 +46,11 @@
     <section class="spotlight-wrap" id="spotlightWrap">
       <div class="search-glass">
         <svg class="search-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        <div id="siteSearchChip" class="site-chip hidden">
+          <img id="siteChipIcon" alt="">
+          <span id="siteChipLabel"></span>
+          <button id="btnClearSiteChip" type="button" title="Seiten-Suche beenden (Backspace)">✕</button>
+        </div>
         <input
           type="text"
           id="searchInput"

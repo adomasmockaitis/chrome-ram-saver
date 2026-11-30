@@ -281,6 +281,53 @@ body.layout-top-left .spotlight-wrap {
   flex-shrink: 0;
 }
 
+/* Site-Search Pill Chip (z. B. "youtube" + Leertaste -> "In YouTube suchen") */
+.site-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px 5px 9px;
+  border-radius: 999px;
+  background: rgba(0, 122, 255, 0.14);
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  animation: chipPop 180ms var(--spring);
+}
+
+@media (prefers-color-scheme: dark) {
+  .site-chip {
+    background: rgba(10, 132, 255, 0.22);
+    color: #5AC8FA;
+  }
+}
+
+@keyframes chipPop {
+  from { opacity: 0; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.site-chip img {
+  width: 15px;
+  height: 15px;
+  border-radius: 3px;
+}
+
+.site-chip button {
+  border: none;
+  background: none;
+  color: currentColor;
+  font-size: 12px;
+  opacity: 0.7;
+  cursor: pointer;
+  padding: 0 2px;
+  line-height: 1;
+}
+
+.site-chip button:hover { opacity: 1; }
+
 #searchInput {
   flex: 1;
   border: none;

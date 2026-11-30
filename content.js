@@ -295,12 +295,12 @@
       }
       .app-badge {
         width: 34px; height: 34px; border-radius: 10px;
-        background: linear-gradient(145deg, #0A84FF, #30D158);
+        background: linear-gradient(135deg, #30238A 0%, #0A84FF 55%, #30D194 100%);
         display: flex; align-items: center; justify-content: center;
         flex-shrink: 0;
-        box-shadow: 0 4px 12px rgba(0, 122, 255, 0.28);
+        box-shadow: 0 4px 12px rgba(10, 132, 255, 0.32);
       }
-      .app-badge svg { width: 17px; height: 17px; fill: #fff; }
+      .app-badge svg { width: 19px; height: 19px; fill: #fff; }
       .title {
         font-size: 14px; font-weight: 700;
         letter-spacing: -0.018em; line-height: 1.22;
@@ -507,7 +507,8 @@
 
     const badge = document.createElement('div');
     badge.className = 'app-badge';
-    badge.innerHTML = '<svg viewBox="0 0 24 24"><path d="M13 2L4.5 13.5H11L10 22L19.5 10.5H13L13 2Z"/></svg>';
+    badge.innerHTML =
+      '<svg viewBox="0 0 24 24"><rect x="5.5" y="2.5" width="13" height="3.2" rx="1.6" opacity="0.55"/><path fill-rule="evenodd" d="M6.2 7.2h11.6A3.2 3.2 0 0 1 21 10.4v7.4a3.2 3.2 0 0 1-3.2 3.2H6.2A3.2 3.2 0 0 1 3 17.8v-7.4a3.2 3.2 0 0 1 3.2-3.2ZM12 10.5l3.6 3.6-3.6 3.6-3.6-3.6 3.6-3.6Z"/></svg>';
 
     const headText = document.createElement('div');
     const titleEl = document.createElement('div');
