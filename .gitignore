@@ -4,10 +4,11 @@ Thumbs.db
 desktop.ini
 *.log
 
-# Packaged extension artifacts
+# Packaged extension artifacts & Chrome generated cache
 *.crx
 *.pem
 *.zip
+_metadata/
 
 # IDE
 .vscode/

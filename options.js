@@ -2,11 +2,13 @@ let currentSettings = null;
 
 const $ = (id) => document.getElementById(id);
 
-function showToast(msg = 'Einstellungen gespeichert!') {
+let toastTimer = null;
+function showToast(msg = 'Einstellungen gesichert') {
   const t = $('toast');
   t.textContent = msg;
   t.classList.add('show');
-  setTimeout(() => t.classList.remove('show'), 2200);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
 }
 
 function cleanDomain(input) {
@@ -27,7 +29,7 @@ function renderWhitelist() {
   const list = currentSettings.whitelist || [];
 
   if (list.length === 0) {
-    container.innerHTML = '<small style="color:#64748b;">Noch keine Websites auf der Whitelist.</small>';
+    container.innerHTML = '<small style="color:var(--label-secondary);">Noch keine Websites auf der Whitelist.</small>';
     return;
   }
 
@@ -42,7 +44,7 @@ function renderWhitelist() {
     btn.onclick = async () => {
       currentSettings.whitelist = currentSettings.whitelist.filter((d) => d !== domain);
       renderWhitelist();
-      await saveAll('Domain entfernt & gespeichert');
+      await saveAll('Domain entfernt');
     };
 
     chip.appendChild(btn);
@@ -57,6 +59,8 @@ function populateForm(s) {
   $('freezeAfterMinutes').value = s.freezeAfterMinutes;
   $('parkEnabled').checked = !!s.parkEnabled;
   $('parkAfterMinutes').value = s.parkAfterMinutes;
+
+  $('suggestParkedOnVisit').checked = s.suggestParkedOnVisit !== false;
 
   $('pinnedMode').value = s.pinnedMode || 'ignore';
   $('pinnedFreezeMinutes').value = s.pinnedFreezeMinutes;
@@ -82,7 +86,7 @@ function populateForm(s) {
   renderWhitelist();
 }
 
-async function saveAll(toastText = 'Einstellungen gespeichert!') {
+async function saveAll(toastText = 'Einstellungen gesichert') {
   const freezeMin = Math.max(1, Number($('freezeAfterMinutes').value) || 5);
   const parkMin = Math.max(2, Number($('parkAfterMinutes').value) || 30);
   const pinnedFreezeMin = Math.max(1, Number($('pinnedFreezeMinutes').value) || 30);
@@ -94,6 +98,8 @@ async function saveAll(toastText = 'Einstellungen gespeichert!') {
     freezeAfterMinutes: freezeMin,
     parkEnabled: $('parkEnabled').checked,
     parkAfterMinutes: parkMin,
+
+    suggestParkedOnVisit: $('suggestParkedOnVisit').checked,
 
     pinnedMode: $('pinnedMode').value,
     pinnedFreezeMinutes: pinnedFreezeMin,
@@ -134,9 +140,9 @@ async function addWhitelistDomain(raw) {
   if (!currentSettings.whitelist.includes(d)) {
     currentSettings.whitelist.push(d);
     renderWhitelist();
-    await saveAll(`${d} zur Whitelist hinzugefügt`);
+    await saveAll(`${d} hinzugefügt`);
   } else {
-    showToast(`${d} ist bereits auf der Whitelist`);
+    showToast(`${d} ist bereits geschützt`);
   }
 }
 
@@ -164,8 +170,8 @@ $('quickAddBtns').addEventListener('click', (e) => {
 });
 
 $('btnSave').addEventListener('click', () => saveAll());
+$('btnSaveTop').addEventListener('click', () => saveAll());
 
-// Auto-Save bei Toggles, Selects & Zahlenfeldern für sofortige Wirkung
 document.querySelectorAll('input[type="checkbox"], input[type="number"], select').forEach((el) => {
   if (el.id === 'pinnedMode') return;
   el.addEventListener('change', () => saveAll());
@@ -173,7 +179,7 @@ document.querySelectorAll('input[type="checkbox"], input[type="number"], select'
 
 $('btnResetStats').addEventListener('click', async () => {
   await chrome.runtime.sendMessage({ type: 'RESET_STATS' });
-  showToast('Statistiken zurückgesetzt!');
+  showToast('Statistiken zurückgesetzt');
 });
 
 (async () => {

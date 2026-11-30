@@ -1,4 +1,4 @@
-// RAM Guard – Manifest V3 Event-Driven Service Worker
+// RAM Guard – Manifest V3 Event-Driven Service Worker (v1.1.0)
 
 const DEFAULT_SETTINGS = {
   freezeEnabled: true,
@@ -6,13 +6,14 @@ const DEFAULT_SETTINGS = {
   parkEnabled: true,
   parkAfterMinutes: 30,
 
-  // Angepinnte Tabs: 'ignore' (komplett ignorieren), 'freeze_only' (eigener Einfrier-Timer, nie parken), 'custom_both' (eigene Timer für beides)
+  // Angepinnte Tabs: 'ignore' | 'freeze_only' | 'custom_both'
   pinnedMode: 'ignore',
   pinnedFreezeMinutes: 30,
   pinnedParkMinutes: 120,
 
   protectAudible: true,
   protectForms: true,
+  suggestParkedOnVisit: true,
 
   autoCloseDuplicates: true,
   duplicatesScope: 'all', // 'all' | 'window'
@@ -71,11 +72,17 @@ async function incrementStats(delta) {
 }
 
 async function getSessionState() {
-  const data = await chrome.storage.session.get(['tabActivity', 'formDirtyTabs', 'tabMemoryCache']);
+  const data = await chrome.storage.session.get([
+    'tabActivity',
+    'formDirtyTabs',
+    'tabMemoryCache',
+    'dismissedParkSuggestions'
+  ]);
   return {
     tabActivity: data.tabActivity || {},
     formDirtyTabs: data.formDirtyTabs || {},
-    tabMemoryCache: data.tabMemoryCache || {}
+    tabMemoryCache: data.tabMemoryCache || {},
+    dismissedParkSuggestions: data.dismissedParkSuggestions || {}
   };
 }
 
@@ -104,6 +111,19 @@ function extractDomain(url) {
   } catch {
     return '';
   }
+}
+
+function getBaseDomain(hostname) {
+  if (!hostname) return '';
+  const parts = hostname.split('.');
+  if (parts.length <= 2) return hostname;
+  // Einfache Basisdomain-Erkennung (z. B. m.youtube.com -> youtube.com)
+  const sld = parts[parts.length - 2];
+  const tld = parts[parts.length - 1];
+  if (['co', 'com', 'org', 'net', 'gov', 'edu'].includes(sld) && tld.length === 2 && parts.length >= 3) {
+    return parts.slice(-3).join('.');
+  }
+  return parts.slice(-2).join('.');
 }
 
 function sanitizeDomain(input) {
@@ -135,6 +155,15 @@ function normalizeUrl(url, ignoreHash) {
   }
 }
 
+function escapeXml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
 // ---------- Ultra-Sparmodus (declarativeNetRequest + Autoplay) ----------
 
 async function applyUltraModeRules(settings) {
@@ -158,7 +187,6 @@ async function applyUltraModeRules(settings) {
     console.warn('RAM Guard DNR ruleset update error:', err);
   }
 
-  // Dynamische Allow-Regel für Whitelist-Domains, damit Whitelist auch im Ultra-Modus greift
   const validDomains = (settings.whitelist || [])
     .map(sanitizeDomain)
     .filter(Boolean);
@@ -190,7 +218,6 @@ async function applyUltraModeRules(settings) {
     console.warn('RAM Guard dynamic allow rule error:', err);
   }
 
-  // Laufenden Tabs den neuen Autoplay-Blockierstatus mitteilen
   try {
     const tabs = await chrome.tabs.query({ discarded: false });
     for (const tab of tabs) {
@@ -205,7 +232,6 @@ async function applyUltraModeRules(settings) {
 // ---------- Protection Checks ----------
 
 function getTabProtection(tab, settings, formDirtyTabs, actionType) {
-  // actionType: 'freeze' | 'park' | 'warn'
   if (!tab || !tab.id) return 'Ungültiger Tab';
   if (isSystemUrl(tab.url)) return 'Systemseite';
   if (tab.active) return 'Aktiver Tab';
@@ -241,7 +267,6 @@ async function parkTab(tab, reason = 'auto', estimatedMB = 110) {
   const { parkedTabs = [] } = await chrome.storage.local.get('parkedTabs');
   const norm = normalizeUrl(tab.url, true);
 
-  // Falls URL schon im Parkplatz liegt, aktualisieren wir Zeitstempel statt Duplikat anzulegen
   const filtered = parkedTabs.filter((item) => normalizeUrl(item.url, true) !== norm);
   filtered.unshift({
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -252,7 +277,6 @@ async function parkTab(tab, reason = 'auto', estimatedMB = 110) {
     reason
   });
 
-  // Maximal 500 geparkte Einträge aufbewahren
   const trimmed = filtered.slice(0, 500);
   await chrome.storage.local.set({ parkedTabs: trimmed });
 
@@ -263,6 +287,24 @@ async function parkTab(tab, reason = 'auto', estimatedMB = 110) {
   } catch (err) {
     console.warn('Park remove failed for tab', tab.id, err);
     return false;
+  }
+}
+
+async function removeParkedById(id) {
+  const { parkedTabs = [] } = await chrome.storage.local.get('parkedTabs');
+  const target = parkedTabs.find((x) => x.id === id);
+  if (!target) return null;
+  const remaining = parkedTabs.filter((x) => x.id !== id);
+  await chrome.storage.local.set({ parkedTabs: remaining });
+  return target;
+}
+
+async function removeParkedByUrl(url) {
+  const { parkedTabs = [] } = await chrome.storage.local.get('parkedTabs');
+  const norm = normalizeUrl(url, true);
+  const remaining = parkedTabs.filter((x) => normalizeUrl(x.url, true) !== norm);
+  if (remaining.length !== parkedTabs.length) {
+    await chrome.storage.local.set({ parkedTabs: remaining });
   }
 }
 
@@ -302,6 +344,95 @@ async function parkOtherTabs(windowOnly = false) {
   return count;
 }
 
+// ---------- Omnibox: Direkt beim Tippen ("p youtube") geparkte Tabs vorschlagen ----------
+
+chrome.omnibox.setDefaultSuggestion({
+  description: '📦 Tab-Parkplatz durchsuchen – einfach Suchbegriff eintippen (z. B. youtube) oder Enter für Übersicht'
+});
+
+chrome.omnibox.onInputChanged.addListener(async (text, suggest) => {
+  const q = (text || '').trim().toLowerCase();
+  const { parkedTabs = [] } = await chrome.storage.local.get('parkedTabs');
+
+  const matches = parkedTabs
+    .filter((item) => {
+      if (!q) return true;
+      return (
+        (item.title || '').toLowerCase().includes(q) ||
+        (item.url || '').toLowerCase().includes(q)
+      );
+    })
+    .slice(0, 6);
+
+  if (matches.length === 0) {
+    suggest([
+      {
+        content: '__OPEN_PARKPLATZ__',
+        description: q
+          ? `Keine geparkten Tabs für "${escapeXml(q)}" – Enter öffnet den Tab-Parkplatz`
+          : 'Tab-Parkplatz ist leer – Enter öffnet die Übersicht'
+      }
+    ]);
+    return;
+  }
+
+  suggest(
+    matches.map((item) => {
+      const domain = extractDomain(item.url);
+      const title = (item.title || domain || item.url).slice(0, 64);
+      return {
+        content: `parked:${item.id}`,
+        description: `📦 <match>${escapeXml(title)}</match> <dim>– ${escapeXml(domain)} (aus Parkplatz holen)</dim>`
+      };
+    })
+  );
+});
+
+chrome.omnibox.onInputEntered.addListener(async (text, disposition) => {
+  const openUrl = async (url) => {
+    if (disposition === 'currentTab') {
+      const [active] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (active?.id) {
+        await chrome.tabs.update(active.id, { url });
+        return;
+      }
+    }
+    if (disposition === 'newBackgroundTab') {
+      await chrome.tabs.create({ url, active: false });
+    } else {
+      await chrome.tabs.create({ url, active: true });
+    }
+  };
+
+  if (!text || text === '__OPEN_PARKPLATZ__') {
+    await openUrl(chrome.runtime.getURL('parkplatz.html'));
+    return;
+  }
+
+  if (text.startsWith('parked:')) {
+    const id = text.slice('parked:'.length);
+    const restored = await removeParkedById(id);
+    if (restored?.url) {
+      await openUrl(restored.url);
+      return;
+    }
+  }
+
+  // Fallback: ersten passenden geparkten Tab öffnen oder Parkplatz mit Suchbegriff
+  const q = text.trim().toLowerCase();
+  const { parkedTabs = [] } = await chrome.storage.local.get('parkedTabs');
+  const firstMatch = parkedTabs.find(
+    (item) => (item.title || '').toLowerCase().includes(q) || (item.url || '').toLowerCase().includes(q)
+  );
+
+  if (firstMatch) {
+    await removeParkedById(firstMatch.id);
+    await openUrl(firstMatch.url);
+  } else {
+    await openUrl(`${chrome.runtime.getURL('parkplatz.html')}?q=${encodeURIComponent(text.trim())}`);
+  }
+});
+
 // ---------- Duplicate Tab Killer (Lautlos, ohne Pop-up) ----------
 
 async function handlePotentialDuplicate(tab) {
@@ -327,7 +458,6 @@ async function handlePotentialDuplicate(tab) {
 
     if (!existing) return;
 
-    // Bestehenden Tab behalten, doppelten Tab lautlos schließen
     const wasActive = tab.active;
     await chrome.tabs.remove(tab.id).catch(() => {});
     await incrementStats({ duplicates: 1, savedMB: 85 });
@@ -370,7 +500,6 @@ async function maybeWarnHighRam(tab, mem, settings, tabActivity) {
 
   const entry = tabActivity[tab.id] || { lastActiveAt: Date.now() };
   const now = Date.now();
-  // Maximal 1x alle 30 Minuten pro Tab warnen (kein Spam)
   if (entry.warnedAt && now - entry.warnedAt < 30 * 60 * 1000) return;
 
   entry.warnedAt = now;
@@ -421,7 +550,6 @@ async function runPeriodicCheck() {
 
     if (isSystemUrl(tab.url)) continue;
 
-    // 1) RAM-Messung für nicht-eingefrorene Tabs (für Warnung & Popup-Cache)
     let mem = tabMemoryCache[tab.id];
     if (!tab.discarded) {
       const measured = await measureTabMemory(tab.id);
@@ -437,7 +565,6 @@ async function runPeriodicCheck() {
 
     const inactiveMinutes = (now - (tabActivity[tab.id]?.lastActiveAt || now)) / 60000;
 
-    // Effektive Timer bestimmen (normal vs. angepinnt)
     const isPinned = !!tab.pinned;
     let freezeLimit = settings.freezeAfterMinutes;
     let parkLimit = settings.parkAfterMinutes;
@@ -448,7 +575,6 @@ async function runPeriodicCheck() {
       parkLimit = settings.pinnedMode === 'custom_both' ? settings.pinnedParkMinutes : Infinity;
     }
 
-    // Stufe 2: Auto-Parken prüfen (falls aktiviert und Zeit überschritten)
     if (settings.parkEnabled && inactiveMinutes >= parkLimit) {
       const parkBlockReason = getTabProtection(tab, settings, formDirtyTabs, 'park');
       if (!parkBlockReason) {
@@ -460,7 +586,6 @@ async function runPeriodicCheck() {
       }
     }
 
-    // Stufe 1: Aggressives Einfrieren prüfen
     if (settings.freezeEnabled && !tab.discarded && inactiveMinutes >= freezeLimit) {
       const freezeBlockReason = getTabProtection(tab, settings, formDirtyTabs, 'freeze');
       if (!freezeBlockReason) {
@@ -469,7 +594,6 @@ async function runPeriodicCheck() {
     }
   }
 
-  // Verwaiste Einträge geschlossener Tabs aufräumen
   for (const idStr of Object.keys(tabActivity)) {
     if (!activeTabIds.has(Number(idStr))) delete tabActivity[idStr];
   }
@@ -492,10 +616,10 @@ async function updateBadge(settingsArg) {
 
     if (settings.ultraModeEnabled) {
       await chrome.action.setBadgeText({ text: frozenCount > 0 ? `${frozenCount}U` : 'U' });
-      await chrome.action.setBadgeBackgroundColor({ color: '#10b981' });
+      await chrome.action.setBadgeBackgroundColor({ color: '#34C759' });
     } else if (frozenCount > 0) {
       await chrome.action.setBadgeText({ text: String(frozenCount) });
-      await chrome.action.setBadgeBackgroundColor({ color: '#3b82f6' });
+      await chrome.action.setBadgeBackgroundColor({ color: '#007AFF' });
     } else {
       await chrome.action.setBadgeText({ text: '' });
     }
@@ -509,7 +633,6 @@ async function initExtension() {
   await chrome.storage.local.set({ settings });
   await applyUltraModeRules(settings);
 
-  // Alle offenen Tabs mit aktuellem Zeitstempel initialisieren
   const { tabActivity } = await getSessionState();
   const tabs = await chrome.tabs.query({});
   const now = Date.now();
@@ -594,7 +717,6 @@ chrome.notifications.onButtonClicked.addListener(async (notificationId, buttonIn
         await freezeTab(tab, tabMemoryCache[tabId]?.estimatedMB || 180);
         await updateBadge();
       } else if (tab && tab.active) {
-        // Aktiven Tab kann Chrome nicht direkt discarden – zu anderem Tab wechseln falls vorhanden
         const allTabs = await chrome.tabs.query({ windowId: tab.windowId });
         const other = allTabs.find((t) => t.id !== tab.id);
         if (other) {
@@ -605,7 +727,6 @@ chrome.notifications.onButtonClicked.addListener(async (notificationId, buttonIn
       }
     } catch (_) {}
   } else if (buttonIndex === 1 && tabId) {
-    // 60 Minuten Ruhe für diesen Tab
     const { tabActivity } = await getSessionState();
     tabActivity[tabId] = {
       ...(tabActivity[tabId] || { lastActiveAt: Date.now() }),
@@ -650,6 +771,95 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       return;
     }
 
+    // Smart Parkplatz-Vorschlag beim Besuch einer Website
+    if (msg.type === 'CHECK_PARKED_FOR_URL') {
+      const settings = await getSettings();
+      const pageUrl = msg.url || sender.tab?.url || '';
+      if (!settings.suggestParkedOnVisit || !pageUrl || isSystemUrl(pageUrl)) {
+        sendResponse({ matches: [] });
+        return;
+      }
+
+      const currentHost = extractDomain(pageUrl);
+      const currentBase = getBaseDomain(currentHost);
+      if (!currentBase) {
+        sendResponse({ matches: [] });
+        return;
+      }
+
+      const { dismissedParkSuggestions } = await getSessionState();
+      const dismissedUntil = dismissedParkSuggestions[currentBase] || 0;
+      if (Date.now() < dismissedUntil) {
+        sendResponse({ matches: [] });
+        return;
+      }
+
+      const { parkedTabs = [] } = await chrome.storage.local.get('parkedTabs');
+      const currentNorm = normalizeUrl(pageUrl, true);
+
+      // Alle geparkten Tabs derselben Basisdomain finden (exakte aktuelle URL ggf. direkt aufräumen)
+      const exactMatch = parkedTabs.find((item) => normalizeUrl(item.url, true) === currentNorm);
+      const otherMatches = parkedTabs.filter((item) => {
+        const itemBase = getBaseDomain(extractDomain(item.url));
+        return itemBase === currentBase && normalizeUrl(item.url, true) !== currentNorm;
+      });
+
+      // Falls der Nutzer genau die geparkte URL selbst wieder eingetippt hat, aus dem Parkplatz austragen
+      if (exactMatch) {
+        await removeParkedByUrl(pageUrl);
+      }
+
+      sendResponse({
+        domain: currentBase,
+        exactRestored: !!exactMatch,
+        totalMatches: otherMatches.length,
+        matches: otherMatches.slice(0, 3).map((m) => ({
+          id: m.id,
+          title: m.title,
+          url: m.url,
+          favIconUrl: m.favIconUrl || '',
+          parkedAt: m.parkedAt
+        }))
+      });
+      return;
+    }
+
+    if (msg.type === 'RESTORE_PARKED_FROM_BANNER') {
+      const item = await removeParkedById(msg.id);
+      if (!item) {
+        sendResponse({ ok: false });
+        return;
+      }
+      if (msg.inNewTab) {
+        await chrome.tabs.create({ url: item.url, active: true });
+      } else if (sender.tab?.id) {
+        await chrome.tabs.update(sender.tab.id, { url: item.url });
+      } else {
+        await chrome.tabs.create({ url: item.url, active: true });
+      }
+      sendResponse({ ok: true });
+      return;
+    }
+
+    if (msg.type === 'DISMISS_PARK_SUGGESTION') {
+      const domain = msg.domain;
+      if (domain) {
+        const { dismissedParkSuggestions } = await getSessionState();
+        // 10 Minuten Ruhe für diese Domain
+        dismissedParkSuggestions[domain] = Date.now() + 10 * 60 * 1000;
+        await setSessionState({ dismissedParkSuggestions });
+      }
+      sendResponse({ ok: true });
+      return;
+    }
+
+    if (msg.type === 'OPEN_PARKPLATZ_FILTERED') {
+      const q = msg.domain ? `?q=${encodeURIComponent(msg.domain)}` : '';
+      await chrome.tabs.create({ url: `${chrome.runtime.getURL('parkplatz.html')}${q}` });
+      sendResponse({ ok: true });
+      return;
+    }
+
     if (msg.type === 'GET_DASHBOARD_DATA') {
       const settings = await getSettings();
       const stats = await getStats();
@@ -657,7 +867,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const { tabActivity, formDirtyTabs, tabMemoryCache } = await getSessionState();
       const tabs = await chrome.tabs.query({});
 
-      // Aktive / nicht-eingefrorene Tabs kurz frisch vermessen (parallel mit kurzem Timeout)
       const measuredMap = { ...tabMemoryCache };
       await Promise.all(
         tabs

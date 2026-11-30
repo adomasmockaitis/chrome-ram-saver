@@ -7,7 +7,8 @@
 </head>
 <body>
   <div class="popup">
-    <header class="header">
+    <!-- Liquid Glass Floating Header -->
+    <header class="glass-header">
       <div class="title-wrap">
         <img src="icons/icon48.png" alt="RAM Guard">
         <div>
@@ -16,43 +17,59 @@
         </div>
       </div>
       <div class="header-actions">
-        <button id="btnParkplatz" class="icon-btn" title="Tab-Parkplatz öffnen">Parkplatz (<span id="parkedCountBadge">0</span>)</button>
-        <button id="btnOptions" class="icon-btn" title="Einstellungen">⚙</button>
+        <button id="btnParkplatz" class="glass-pill" title="Tab-Parkplatz öffnen">
+          <svg viewBox="0 0 24 24"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
+          <span id="parkedCountBadge">0</span>
+        </button>
+        <button id="btnOptions" class="glass-circle" title="Einstellungen">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
       </div>
     </header>
 
-    <section class="stats-grid">
-      <div class="stat-box">
+    <!-- Grouped Metrics Card -->
+    <section class="stats-card">
+      <div class="stat-cell">
         <span class="stat-val" id="statOpen">–</span>
-        <span class="stat-lbl">Offene Tabs</span>
+        <span class="stat-lbl">Offen</span>
       </div>
-      <div class="stat-box">
+      <div class="stat-divider"></div>
+      <div class="stat-cell">
         <span class="stat-val blue" id="statFrozen">–</span>
         <span class="stat-lbl">Eingefroren</span>
       </div>
-      <div class="stat-box">
+      <div class="stat-divider"></div>
+      <div class="stat-cell">
         <span class="stat-val green" id="statSaved">–</span>
-        <span class="stat-lbl">Gespart (ca.)</span>
+        <span class="stat-lbl">Gespart</span>
       </div>
     </section>
 
+    <!-- Capsule Primary & Secondary Actions -->
     <section class="actions">
-      <button id="btnFreezeOthers" class="btn primary">❄ Alle anderen einfrieren</button>
-      <button id="btnParkOthers" class="btn secondary">📦 Alle anderen parken</button>
+      <button id="btnFreezeOthers" class="btn primary">
+        <svg viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93L4.93 19.07"/></svg>
+        Einfrieren
+      </button>
+      <button id="btnParkOthers" class="btn secondary">
+        <svg viewBox="0 0 24 24"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
+        Alle parken
+      </button>
     </section>
 
-    <section class="quick-toggles">
-      <div class="toggle-row" id="whitelistRow">
-        <div class="toggle-text">
+    <!-- Inset Grouped Quick Controls -->
+    <section class="inset-card">
+      <div class="control-row" id="whitelistRow">
+        <div class="control-text">
           <strong id="currentDomain">Aktuelle Seite</strong>
-          <small id="whitelistStatus">Nicht geschützt</small>
+          <small id="whitelistStatus">Automatisch verwaltet</small>
         </div>
-        <button id="btnToggleWhitelist" class="btn-chip">Whitelist</button>
+        <button id="btnToggleWhitelist" class="pill-toggle">Whitelist</button>
       </div>
 
-      <div class="toggle-row">
-        <div class="toggle-text">
-          <strong>⚡ Ultra-Sparmodus</strong>
+      <div class="control-row">
+        <div class="control-text">
+          <strong>Ultra-Sparmodus</strong>
           <small id="ultraDesc">Tracker & Autoplay blockieren</small>
         </div>
         <label class="switch">
@@ -62,17 +79,22 @@
       </div>
     </section>
 
+    <!-- Tabs Section -->
     <section class="tabs-section">
       <div class="section-head">
-        <h2>RAM-Verbrauch nach Tab (geschätzt)</h2>
-        <span class="dup-badge" id="dupStat" title="Automatisch & lautlos geschlossene doppelte Tabs">0 Duplikate</span>
+        <h2>Aktive Tabs (RAM geschätzt)</h2>
+        <span class="dup-badge" id="dupStat" title="Lautlos entfernte doppelte Tabs">0 Duplikate</span>
       </div>
       <div id="tabList" class="tab-list">
         <div class="empty">Lade Tabs…</div>
       </div>
     </section>
 
-    <div id="statusBar" class="status-bar"></div>
+    <div class="omnibox-tip">
+      Tipp: Tippe <code>p</code> + Leerzeichen in die Adressleiste, um geparkte Tabs direkt zu finden.
+    </div>
+
+    <div id="statusToast" class="status-toast"></div>
   </div>
 
   <script src="popup.js"></script>

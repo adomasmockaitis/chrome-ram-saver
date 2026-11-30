@@ -1,7 +1,8 @@
-// RAM Guard - Ultra-lightweight Content Script
+// RAM Guard - Ultra-lightweight Content Script (v1.1.0)
 // 1) Schützt ungespeicherte Formulareingaben (ohne Polling)
 // 2) Misst JS-Heap + DOM-Komplexität auf Anfrage für RAM-Erkennung
 // 3) Pausiert Autoplay-Videos im Ultra-Sparmodus (wenn aktiviert)
+// 4) Zeigt dezentes Apple Liquid-Glass-Banner, wenn geparkte Tabs für diese Website vorliegen
 
 (() => {
   if (window.__ramGuardInitialized) return;
@@ -40,13 +41,8 @@
     }
   }, { capture: true, passive: true });
 
-  document.addEventListener('submit', () => {
-    notifyFormState(false);
-  }, { capture: true, passive: true });
-
-  document.addEventListener('reset', () => {
-    notifyFormState(false);
-  }, { capture: true, passive: true });
+  document.addEventListener('submit', () => notifyFormState(false), { capture: true, passive: true });
+  document.addEventListener('reset', () => notifyFormState(false), { capture: true, passive: true });
 
   // RAM-Schätzung (Chromium performance.memory + DOM/Media Heuristik)
   const measureMemory = () => {
@@ -59,7 +55,6 @@
     const iframes = document.getElementsByTagName('iframe').length;
     const images = document.getElementsByTagName('img').length;
 
-    // Konservative Schätzung des gesamten Renderer-RAMs inkl. Native/DOM/Media-Buffers
     const estimatedMB = Math.round(
       25 +
       jsHeapMB * 1.55 +
@@ -110,7 +105,377 @@
     }
   }, true);
 
-  // Beim Start prüfen, ob Ultra-Sparmodus Autoplay-Stopp für diese Seite aktiv ist
+  // ---------- Apple Liquid Glass Parkplatz-Vorschlagsbanner (Shadow DOM) ----------
+
+  function formatRelativeTime(ts) {
+    const diffMin = Math.max(1, Math.round((Date.now() - ts) / 60000));
+    if (diffMin < 60) return `vor ${diffMin} Min.`;
+    const hours = Math.round(diffMin / 60);
+    if (hours < 24) return `vor ${hours} Std.`;
+    const days = Math.round(hours / 24);
+    return `vor ${days} Tg.`;
+  }
+
+  function showParkedSuggestionBanner({ domain, matches, totalMatches, exactRestored }) {
+    if (window.top !== window.self) return; // Nie in Iframes anzeigen
+    if (document.getElementById('ramguard-park-banner-host')) return;
+
+    const host = document.createElement('div');
+    host.id = 'ramguard-park-banner-host';
+    host.style.cssText = 'position:fixed;top:16px;right:16px;z-index:2147483647;pointer-events:auto;';
+    const shadow = host.attachShadow({ mode: 'closed' });
+
+    const style = document.createElement('style');
+    style.textContent = `
+      :host {
+        all: initial;
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+      }
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      .glass-card {
+        width: 356px;
+        max-width: calc(100vw - 32px);
+        border-radius: 24px;
+        padding: 14px 16px;
+        background: rgba(255, 255, 255, 0.78);
+        color: #1D1D1F;
+        backdrop-filter: blur(32px) saturate(195%);
+        -webkit-backdrop-filter: blur(32px) saturate(195%);
+        border: 1px solid rgba(255, 255, 255, 0.82);
+        box-shadow:
+          0 16px 40px rgba(0, 0, 0, 0.14),
+          0 2px 8px rgba(0, 0, 0, 0.06),
+          inset 0 1px 0 rgba(255, 255, 255, 0.9);
+        transform: translateY(-14px) scale(0.96);
+        opacity: 0;
+        transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
+      }
+      .glass-card.visible {
+        transform: translateY(0) scale(1);
+        opacity: 1;
+      }
+      .glass-card.closing {
+        transform: translateY(-10px) scale(0.96);
+        opacity: 0;
+      }
+      @media (prefers-color-scheme: dark) {
+        .glass-card {
+          background: rgba(30, 30, 34, 0.78);
+          color: #F5F5F7;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          box-shadow:
+            0 20px 48px rgba(0, 0, 0, 0.5),
+            0 2px 8px rgba(0, 0, 0, 0.3),
+            inset 0 0.5px 0 rgba(255, 255, 255, 0.25);
+        }
+      }
+      .head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .head-left {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+      .app-badge {
+        width: 32px;
+        height: 32px;
+        border-radius: 10px;
+        background: linear-gradient(145deg, #007AFF, #34C759);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        box-shadow: 0 4px 12px rgba(0, 122, 255, 0.28);
+      }
+      .app-badge svg { width: 17px; height: 17px; fill: #fff; }
+      .title {
+        font-size: 13.5px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        line-height: 1.25;
+      }
+      .sub {
+        font-size: 11.5px;
+        color: rgba(60, 60, 67, 0.65);
+        margin-top: 1px;
+      }
+      @media (prefers-color-scheme: dark) {
+        .sub { color: rgba(235, 235, 245, 0.6); }
+      }
+      .close-btn {
+        width: 26px;
+        height: 26px;
+        border-radius: 999px;
+        border: none;
+        background: rgba(120, 120, 128, 0.14);
+        color: inherit;
+        font-size: 14px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        transition: background 0.15s;
+      }
+      .close-btn:hover { background: rgba(120, 120, 128, 0.26); }
+      .list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-top: 11px;
+      }
+      .item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 10px;
+        border-radius: 14px;
+        background: rgba(120, 120, 128, 0.09);
+        transition: background 0.15s;
+      }
+      .item:hover { background: rgba(120, 120, 128, 0.15); }
+      @media (prefers-color-scheme: dark) {
+        .item { background: rgba(255, 255, 255, 0.08); }
+        .item:hover { background: rgba(255, 255, 255, 0.13); }
+      }
+      .item-text {
+        flex: 1;
+        min-width: 0;
+      }
+      .item-title {
+        font-size: 12.5px;
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .item-time {
+        font-size: 11px;
+        color: rgba(60, 60, 67, 0.6);
+        margin-top: 1px;
+      }
+      @media (prefers-color-scheme: dark) {
+        .item-time { color: rgba(235, 235, 245, 0.55); }
+      }
+      .pill {
+        border: none;
+        border-radius: 999px;
+        padding: 5px 11px;
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: transform 0.12s ease, opacity 0.15s ease;
+        flex-shrink: 0;
+      }
+      .pill:active { transform: scale(0.95); }
+      .pill-primary {
+        background: #007AFF;
+        color: #fff;
+      }
+      .pill-primary:hover { opacity: 0.9; }
+      @media (prefers-color-scheme: dark) {
+        .pill-primary { background: #0A84FF; }
+      }
+      .pill-ghost {
+        background: rgba(120, 120, 128, 0.16);
+        color: inherit;
+        padding: 5px 8px;
+      }
+      .pill-ghost:hover { background: rgba(120, 120, 128, 0.28); }
+      .footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-top: 10px;
+        padding-top: 8px;
+        border-top: 0.5px solid rgba(120, 120, 128, 0.22);
+      }
+      .link-btn {
+        background: none;
+        border: none;
+        color: #007AFF;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        padding: 2px 0;
+      }
+      .link-btn:hover { text-decoration: underline; }
+      @media (prefers-color-scheme: dark) {
+        .link-btn { color: #0A84FF; }
+      }
+      .later-btn {
+        background: none;
+        border: none;
+        color: rgba(60, 60, 67, 0.65);
+        font-size: 12px;
+        cursor: pointer;
+      }
+      @media (prefers-color-scheme: dark) {
+        .later-btn { color: rgba(235, 235, 245, 0.6); }
+      }
+    `;
+
+    const card = document.createElement('div');
+    card.className = 'glass-card';
+
+    const closeBanner = (rememberDismiss = false) => {
+      card.classList.remove('visible');
+      card.classList.add('closing');
+      if (rememberDismiss && domain) {
+        chrome.runtime.sendMessage({ type: 'DISMISS_PARK_SUGGESTION', domain }).catch(() => {});
+      }
+      setTimeout(() => host.remove(), 280);
+    };
+
+    const head = document.createElement('div');
+    head.className = 'head';
+
+    const headLeft = document.createElement('div');
+    headLeft.className = 'head-left';
+
+    const badge = document.createElement('div');
+    badge.className = 'app-badge';
+    badge.innerHTML = '<svg viewBox="0 0 24 24"><path d="M13 2L4.5 13.5H11L10 22L19.5 10.5H13L13 2Z"/></svg>';
+
+    const headText = document.createElement('div');
+    const titleEl = document.createElement('div');
+    titleEl.className = 'title';
+    const subEl = document.createElement('div');
+    subEl.className = 'sub';
+
+    if (matches.length > 0) {
+      titleEl.textContent = 'Im Tab-Parkplatz gefunden';
+      subEl.textContent =
+        totalMatches === 1
+          ? `1 geparkter Tab für ${domain}`
+          : `${totalMatches} geparkte Tabs für ${domain}`;
+    } else if (exactRestored) {
+      titleEl.textContent = 'Aus Tab-Parkplatz geholt';
+      subEl.textContent = 'Dieser geparkte Tab wurde automatisch aufgeräumt';
+    }
+
+    headText.appendChild(titleEl);
+    headText.appendChild(subEl);
+    headLeft.appendChild(badge);
+    headLeft.appendChild(headText);
+
+    const closeBtn = document.createElement('button');
+    closeBtn.className = 'close-btn';
+    closeBtn.textContent = '✕';
+    closeBtn.title = 'Schließen';
+    closeBtn.onclick = () => closeBanner(true);
+
+    head.appendChild(headLeft);
+    head.appendChild(closeBtn);
+    card.appendChild(head);
+
+    if (matches.length > 0) {
+      const list = document.createElement('div');
+      list.className = 'list';
+
+      for (const m of matches) {
+        const item = document.createElement('div');
+        item.className = 'item';
+
+        const textWrap = document.createElement('div');
+        textWrap.className = 'item-text';
+
+        const t = document.createElement('div');
+        t.className = 'item-title';
+        t.textContent = m.title || m.url;
+        t.title = m.url;
+
+        const time = document.createElement('div');
+        time.className = 'item-time';
+        time.textContent = `Geparkt ${formatRelativeTime(m.parkedAt)}`;
+
+        textWrap.appendChild(t);
+        textWrap.appendChild(time);
+
+        const openHereBtn = document.createElement('button');
+        openHereBtn.className = 'pill pill-primary';
+        openHereBtn.textContent = 'Öffnen';
+        openHereBtn.title = 'In diesem Tab aus dem Parkplatz öffnen';
+        openHereBtn.onclick = () => {
+          chrome.runtime.sendMessage({
+            type: 'RESTORE_PARKED_FROM_BANNER',
+            id: m.id,
+            inNewTab: false
+          });
+          closeBanner(false);
+        };
+
+        const openNewBtn = document.createElement('button');
+        openNewBtn.className = 'pill pill-ghost';
+        openNewBtn.textContent = '+';
+        openNewBtn.title = 'In neuem Tab aus dem Parkplatz öffnen';
+        openNewBtn.onclick = () => {
+          chrome.runtime.sendMessage({
+            type: 'RESTORE_PARKED_FROM_BANNER',
+            id: m.id,
+            inNewTab: true
+          });
+          item.remove();
+          if (list.children.length === 0) closeBanner(false);
+        };
+
+        item.appendChild(textWrap);
+        item.appendChild(openHereBtn);
+        item.appendChild(openNewBtn);
+        list.appendChild(item);
+      }
+
+      card.appendChild(list);
+
+      const footer = document.createElement('div');
+      footer.className = 'footer';
+
+      const allBtn = document.createElement('button');
+      allBtn.className = 'link-btn';
+      allBtn.textContent =
+        totalMatches > matches.length
+          ? `Alle ${totalMatches} im Parkplatz zeigen`
+          : 'Parkplatz öffnen';
+      allBtn.onclick = () => {
+        chrome.runtime.sendMessage({ type: 'OPEN_PARKPLATZ_FILTERED', domain });
+        closeBanner(false);
+      };
+
+      const laterBtn = document.createElement('button');
+      laterBtn.className = 'later-btn';
+      laterBtn.textContent = 'Nicht jetzt';
+      laterBtn.onclick = () => closeBanner(true);
+
+      footer.appendChild(allBtn);
+      footer.appendChild(laterBtn);
+      card.appendChild(footer);
+    }
+
+    shadow.appendChild(style);
+    shadow.appendChild(card);
+    document.documentElement.appendChild(host);
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => card.classList.add('visible'));
+    });
+
+    // Sanft automatisch ausblenden (pausiert bei Hover)
+    let autoHideTimer = null;
+    const timeoutMs = matches.length > 0 ? 18000 : 4500;
+    const startTimer = () => {
+      autoHideTimer = setTimeout(() => closeBanner(false), timeoutMs);
+    };
+    card.addEventListener('mouseenter', () => clearTimeout(autoHideTimer));
+    card.addEventListener('mouseleave', startTimer);
+    startTimer();
+  }
+
+  // Beim Start: Ultra-Sparmodus Autoplay-Status & Parkplatz-Vorschläge prüfen
   try {
     chrome.runtime.sendMessage({ type: 'GET_PAGE_ULTRA_STATE' }, (resp) => {
       if (chrome.runtime.lastError) return;
@@ -119,6 +484,15 @@
         pauseAutoplayVideos();
       }
     });
+
+    if (window.top === window.self) {
+      chrome.runtime.sendMessage({ type: 'CHECK_PARKED_FOR_URL', url: window.location.href }, (resp) => {
+        if (chrome.runtime.lastError || !resp) return;
+        if ((resp.matches && resp.matches.length > 0) || resp.exactRestored) {
+          showParkedSuggestionBanner(resp);
+        }
+      });
+    }
   } catch (_) {}
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {

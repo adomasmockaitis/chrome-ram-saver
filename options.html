@@ -7,312 +7,403 @@
 </head>
 <body>
   <div class="container">
-    <header class="page-header">
+    <!-- Floating Liquid Glass Navigation Bar -->
+    <header class="glass-nav">
       <div class="brand">
         <img src="icons/icon128.png" alt="RAM Guard">
         <div>
-          <h1>RAM Guard – Einstellungen</h1>
-          <p>Konfiguriere dein 2-Stufen-Hybrid-System, Ausnahmen, RAM-Warnung und den Ultra-Sparmodus</p>
+          <h1>Einstellungen</h1>
+          <p>RAM Guard · Version 1.1</p>
         </div>
       </div>
-      <a class="btn" href="parkplatz.html">📦 Tab-Parkplatz öffnen</a>
+      <div style="display:flex; gap:8px;">
+        <a class="btn" href="parkplatz.html">Tab-Parkplatz</a>
+        <button id="btnSaveTop" class="btn btn-primary">Sichern</button>
+      </div>
     </header>
 
-    <!-- 1. Hybrid 2-Stufen-System -->
-    <section class="card">
-      <h2>❄📦 2-Stufen-Hybrid: Einfrieren & Tab-Parkplatz</h2>
-      <p class="card-desc">Stufe 1 friert inaktive Tabs aggressiv ein (bleiben in der Tableiste, laden beim Klick neu). Stufe 2 verschiebt lange inaktive Tabs komplett in den Tab-Parkplatz und schließt sie – das spart 100 % RAM.</p>
-
-      <div class="row">
-        <div class="row-info">
-          <label for="freezeEnabled">Stufe 1: Inaktive Tabs automatisch einfrieren</label>
-          <small>Entfernt die Seite aus dem RAM (chrome.tabs.discard), der Tab bleibt aber sichtbar in der Leiste.</small>
+    <!-- 1. 2-Stufen-Hybrid -->
+    <section class="section-group">
+      <div class="section-header">2-Stufen-Hybrid · Einfrieren &amp; Parken</div>
+      <div class="card">
+        <div class="row">
+          <div class="row-leading">
+            <div class="icon-badge bg-blue">
+              <svg viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93L4.93 19.07"/></svg>
+            </div>
+            <div class="row-info">
+              <label for="freezeEnabled">Stufe 1: Inaktive Tabs einfrieren</label>
+              <small>Entlädt inaktive Tabs aus dem RAM. Der Tab bleibt sichtbar in der Leiste.</small>
+            </div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="freezeEnabled">
+            <span class="slider"></span>
+          </label>
         </div>
-        <label class="switch">
-          <input type="checkbox" id="freezeEnabled">
-          <span class="slider"></span>
-        </label>
-      </div>
 
-      <div class="row">
-        <div class="row-info">
-          <label for="freezeAfterMinutes">Einfrieren nach (Minuten Inaktivität)</label>
-          <small>Empfohlen für maximales Sparen: 3 bis 10 Minuten (Minimum: 1 Minute).</small>
+        <div class="row">
+          <div class="row-leading">
+            <div class="row-info">
+              <label for="freezeAfterMinutes">Einfrieren nach (Minuten)</label>
+              <small>Empfohlen für maximales Sparen: 3 bis 10 Minuten.</small>
+            </div>
+          </div>
+          <input type="number" id="freezeAfterMinutes" min="1" max="240" step="1">
         </div>
-        <input type="number" id="freezeAfterMinutes" min="1" max="240" step="1">
-      </div>
 
-      <div class="row">
-        <div class="row-info">
-          <label for="parkEnabled">Stufe 2: Tabs automatisch im Tab-Parkplatz parken</label>
-          <small>Schließt lange ungenutzte Tabs komplett und speichert sie sicher im Tab-Parkplatz (0 RAM).</small>
+        <div class="row">
+          <div class="row-leading">
+            <div class="icon-badge bg-indigo">
+              <svg viewBox="0 0 24 24"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
+            </div>
+            <div class="row-info">
+              <label for="parkEnabled">Stufe 2: Auto-Parken im Tab-Parkplatz</label>
+              <small>Schließt lange inaktive Tabs und speichert sie mit 0 MB RAM im Parkplatz.</small>
+            </div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="parkEnabled">
+            <span class="slider"></span>
+          </label>
         </div>
-        <label class="switch">
-          <input type="checkbox" id="parkEnabled">
-          <span class="slider"></span>
-        </label>
-      </div>
 
-      <div class="row">
-        <div class="row-info">
-          <label for="parkAfterMinutes">Parken nach (Minuten Inaktivität gesamt)</label>
-          <small>Sollte größer als der Einfrier-Timer sein (z. B. nach 5 Min einfrieren, nach 30 Min parken).</small>
+        <div class="row">
+          <div class="row-leading">
+            <div class="row-info">
+              <label for="parkAfterMinutes">Parken nach (Minuten gesamt)</label>
+              <small>Z. B. nach 5 Min. einfrieren und nach 30 Min. komplett parken.</small>
+            </div>
+          </div>
+          <input type="number" id="parkAfterMinutes" min="2" max="1440" step="1">
         </div>
-        <input type="number" id="parkAfterMinutes" min="2" max="1440" step="1">
       </div>
     </section>
 
-    <!-- 2. Schutzregeln & Angepinnte Tabs -->
-    <section class="card">
-      <h2>🛡 Schutzregeln & Angepinnte Tabs</h2>
-      <p class="card-desc">Lege fest, welche Tabs niemals oder erst deutlich später angefasst werden dürfen.</p>
-
-      <div class="row">
-        <div class="row-info">
-          <label for="pinnedMode">Verhalten für angepinnte Tabs</label>
-          <small>Entweder komplett ignorieren (inkl. keiner RAM-Warnung) oder mit eigenen, längeren Timern verwalten.</small>
+    <!-- 2. Smarte Parkplatz-Vorschläge -->
+    <section class="section-group">
+      <div class="section-header">Smarte Parkplatz-Vorschläge</div>
+      <div class="card">
+        <div class="row">
+          <div class="row-leading">
+            <div class="icon-badge bg-teal">
+              <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+            </div>
+            <div class="row-info">
+              <label for="suggestParkedOnVisit">Beim Website-Besuch geparkte Tabs vorschlagen</label>
+              <small>Öffnest du z. B. YouTube und es liegen noch geparkte YouTube-Tabs im Parkplatz, schlägt RAM Guard per Liquid-Glass-Banner vor, sie direkt wieder hervorzuholen.</small>
+            </div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="suggestParkedOnVisit">
+            <span class="slider"></span>
+          </label>
         </div>
-        <select id="pinnedMode">
-          <option value="ignore">Komplett ignorieren (nie einfrieren/parken/warnen)</option>
-          <option value="freeze_only">Eigener Einfrier-Timer (nie parken)</option>
-          <option value="custom_both">Eigene Timer für Einfrieren & Parken</option>
-        </select>
       </div>
+      <p class="section-footer">
+        <strong>Adressleisten-Suche:</strong> Tippe in einem neuen Tab einfach <code>p</code> + Leerzeichen + Suchbegriff (z. B. <code>p youtube</code>) ein – Chrome zeigt dir sofort passende geparkte Tabs direkt beim Tippen an.
+      </p>
+    </section>
 
-      <div class="row hidden" id="pinnedFreezeRow">
-        <div class="row-info">
-          <label for="pinnedFreezeMinutes">Angepinnte Tabs: Einfrieren nach (Minuten)</label>
-          <small>Eigener Timer speziell für angepinnte Tabs.</small>
+    <!-- 3. Schutzregeln & Angepinnte Tabs -->
+    <section class="section-group">
+      <div class="section-header">Schutzregeln &amp; Angepinnte Tabs</div>
+      <div class="card">
+        <div class="row">
+          <div class="row-leading">
+            <div class="icon-badge bg-purple">
+              <svg viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+            </div>
+            <div class="row-info">
+              <label for="pinnedMode">Angepinnte Tabs</label>
+              <small>Komplett ignorieren (inkl. keiner RAM-Warnung) oder mit eigenen Timern verwalten.</small>
+            </div>
+          </div>
+          <select id="pinnedMode">
+            <option value="ignore">Komplett ignorieren</option>
+            <option value="freeze_only">Eigener Einfrier-Timer (nie parken)</option>
+            <option value="custom_both">Eigene Timer für beides</option>
+          </select>
         </div>
-        <input type="number" id="pinnedFreezeMinutes" min="1" max="1440" step="1">
-      </div>
 
-      <div class="row hidden" id="pinnedParkRow">
-        <div class="row-info">
-          <label for="pinnedParkMinutes">Angepinnte Tabs: Parken nach (Minuten)</label>
-          <small>Eigener Park-Timer speziell für angepinnte Tabs.</small>
+        <div class="row hidden" id="pinnedFreezeRow">
+          <div class="row-leading">
+            <div class="row-info">
+              <label for="pinnedFreezeMinutes">Angepinnte Tabs: Einfrieren nach (Min.)</label>
+              <small>Eigener längerer Timer speziell für angepinnte Tabs.</small>
+            </div>
+          </div>
+          <input type="number" id="pinnedFreezeMinutes" min="1" max="1440" step="1">
         </div>
-        <input type="number" id="pinnedParkMinutes" min="2" max="2880" step="1">
-      </div>
 
-      <div class="row">
-        <div class="row-info">
-          <label for="protectAudible">Tabs mit laufendem Audio schützen</label>
-          <small>Musik, Podcasts, Videos oder Calls werden niemals eingefroren oder geparkt.</small>
+        <div class="row hidden" id="pinnedParkRow">
+          <div class="row-leading">
+            <div class="row-info">
+              <label for="pinnedParkMinutes">Angepinnte Tabs: Parken nach (Min.)</label>
+              <small>Eigener Park-Timer speziell für angepinnte Tabs.</small>
+            </div>
+          </div>
+          <input type="number" id="pinnedParkMinutes" min="2" max="2880" step="1">
         </div>
-        <label class="switch">
-          <input type="checkbox" id="protectAudible">
-          <span class="slider"></span>
-        </label>
-      </div>
 
-      <div class="row">
-        <div class="row-info">
-          <label for="protectForms">Tabs mit ungespeicherten Eingaben / Formularen schützen</label>
-          <small>Erkennt automatisch, wenn du Text in Formulare, E-Mails oder Textfelder tippst, damit nichts verloren geht.</small>
+        <div class="row">
+          <div class="row-leading">
+            <div class="icon-badge bg-green">
+              <svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            </div>
+            <div class="row-info">
+              <label for="protectAudible">Tabs mit laufendem Audio schützen</label>
+              <small>Musik, Podcasts, Videos oder Calls werden niemals unterbrochen.</small>
+            </div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="protectAudible">
+            <span class="slider"></span>
+          </label>
         </div>
-        <label class="switch">
-          <input type="checkbox" id="protectForms">
-          <span class="slider"></span>
-        </label>
+
+        <div class="row">
+          <div class="row-leading">
+            <div class="icon-badge bg-orange">
+              <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            </div>
+            <div class="row-info">
+              <label for="protectForms">Ungespeicherte Formulare &amp; Eingaben schützen</label>
+              <small>Erkennt getippten Text in Formularen, Mails und Textfeldern, damit nichts verloren geht.</small>
+            </div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="protectForms">
+            <span class="slider"></span>
+          </label>
+        </div>
       </div>
     </section>
 
-    <!-- 3. Whitelist -->
-    <section class="card">
-      <h2>★ Eigene Website-Whitelist</h2>
-      <p class="card-desc">Websites auf dieser Liste werden niemals eingefroren, niemals geparkt, lösen keine RAM-Warnung aus und bleiben auch im Ultra-Sparmodus uneingeschränkt funktionsfähig.</p>
+    <!-- 4. Eigene Whitelist -->
+    <section class="section-group">
+      <div class="section-header">Eigene Website-Whitelist</div>
+      <div class="card card-padded">
+        <div style="display:flex; gap:8px;">
+          <input type="text" id="whitelistInput" placeholder="z. B. mail.google.com oder youtube.com" style="flex:1;">
+          <button id="btnAddWhitelist" class="btn btn-primary">Hinzufügen</button>
+        </div>
 
-      <div style="display:flex; gap:8px;">
-        <input type="text" id="whitelistInput" placeholder="z. B. mail.google.com oder youtube.com" style="flex:1;">
-        <button id="btnAddWhitelist" class="btn btn-primary">Hinzufügen</button>
+        <div class="quick-add" id="quickAddBtns">
+          <button data-domain="mail.google.com">+ Gmail</button>
+          <button data-domain="web.whatsapp.com">+ WhatsApp Web</button>
+          <button data-domain="open.spotify.com">+ Spotify</button>
+          <button data-domain="discord.com">+ Discord</button>
+          <button data-domain="youtube.com">+ YouTube</button>
+          <button data-domain="chatgpt.com">+ ChatGPT</button>
+        </div>
+
+        <div id="whitelistChips" class="chip-list"></div>
       </div>
-
-      <div class="quick-add" id="quickAddBtns">
-        <button data-domain="mail.google.com">+ Gmail</button>
-        <button data-domain="web.whatsapp.com">+ WhatsApp Web</button>
-        <button data-domain="open.spotify.com">+ Spotify</button>
-        <button data-domain="discord.com">+ Discord</button>
-        <button data-domain="youtube.com">+ YouTube</button>
-        <button data-domain="chatgpt.com">+ ChatGPT</button>
-      </div>
-
-      <div id="whitelistChips" class="chip-list"></div>
+      <p class="section-footer">
+        Websites auf der Whitelist werden nie eingefroren, nie geparkt, lösen keine RAM-Warnung aus und bleiben auch im Ultra-Sparmodus komplett unangetastet.
+      </p>
     </section>
 
-    <!-- 4. Doppelte Tabs -->
-    <section class="card">
-      <h2>🧹 Doppelte Tabs automatisch schließen (lautlos)</h2>
-      <p class="card-desc">Erkennt identische URLs automatisch und schließt den doppelten Tab sofort im Hintergrund – komplett ohne nerviges Pop-up.</p>
-
-      <div class="row">
-        <div class="row-info">
-          <label for="autoCloseDuplicates">Doppelte Tabs lautlos schließen</label>
-          <small>Behält den bereits geöffneten Tab (inkl. Scroll-Position) und wechselt direkt dorthin.</small>
+    <!-- 5. Doppelte Tabs -->
+    <section class="section-group">
+      <div class="section-header">Doppelte Tabs (Lautlos)</div>
+      <div class="card">
+        <div class="row">
+          <div class="row-leading">
+            <div class="icon-badge bg-blue">
+              <svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            </div>
+            <div class="row-info">
+              <label for="autoCloseDuplicates">Doppelte Tabs lautlos schließen</label>
+              <small>Schließt identische URLs ohne Pop-up und springt zum bereits offenen Tab.</small>
+            </div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="autoCloseDuplicates">
+            <span class="slider"></span>
+          </label>
         </div>
-        <label class="switch">
-          <input type="checkbox" id="autoCloseDuplicates">
-          <span class="slider"></span>
-        </label>
-      </div>
 
-      <div class="row">
-        <div class="row-info">
-          <label for="duplicatesScope">Suchbereich für Duplikate</label>
-          <small>Über alle offenen Chrome-Fenster oder nur im selben Fenster prüfen.</small>
+        <div class="row">
+          <div class="row-leading">
+            <div class="row-info">
+              <label for="duplicatesScope">Suchbereich</label>
+              <small>Alle Fenster prüfen oder nur innerhalb desselben Fensters.</small>
+            </div>
+          </div>
+          <select id="duplicatesScope">
+            <option value="all">Alle Chrome-Fenster</option>
+            <option value="window">Nur aktuelles Fenster</option>
+          </select>
         </div>
-        <select id="duplicatesScope">
-          <option value="all">Alle Chrome-Fenster</option>
-          <option value="window">Nur im aktuellen Fenster</option>
-        </select>
-      </div>
 
-      <div class="row">
-        <div class="row-info">
-          <label for="ignoreUrlHash">URL-Anker (#abschnitt) beim Vergleich ignorieren</label>
-          <small>Behandelt z. B. seite.de/artikel#top und seite.de/artikel#kommentare als denselben Tab.</small>
+        <div class="row">
+          <div class="row-leading">
+            <div class="row-info">
+              <label for="ignoreUrlHash">URL-Anker (#abschnitt) ignorieren</label>
+              <small>Behandelt seite.de/text#a und seite.de/text#b als denselben Tab.</small>
+            </div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="ignoreUrlHash">
+            <span class="slider"></span>
+          </label>
         </div>
-        <label class="switch">
-          <input type="checkbox" id="ignoreUrlHash">
-          <span class="slider"></span>
-        </label>
       </div>
     </section>
 
-    <!-- 5. RAM-Erkennung & Warnung -->
-    <section class="card">
-      <h2>📊 RAM-Erkennung & kleine Warnung</h2>
-      <p class="card-desc">Überwacht den Speicherverbrauch offener Tabs und meldet sich dezent (mit 1-Klick-Button „Jetzt einfrieren“), wenn ein nicht geschützter Tab über dein Limit schießt.</p>
-
-      <div class="row">
-        <div class="row-info">
-          <label for="ramWarningEnabled">Kleine RAM-Warnung anzeigen</label>
-          <small>Maximal 1x alle 30 Minuten pro Tab (kein Spam). Angepinnte Tabs (im Ignorier-Modus) und Whitelist-Seiten werden nie gewarnt.</small>
+    <!-- 6. RAM-Erkennung & Warnung -->
+    <section class="section-group">
+      <div class="section-header">RAM-Erkennung &amp; Warnung</div>
+      <div class="card">
+        <div class="row">
+          <div class="row-leading">
+            <div class="icon-badge bg-red">
+              <svg viewBox="0 0 24 24"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/></svg>
+            </div>
+            <div class="row-info">
+              <label for="ramWarningEnabled">Kleine RAM-Warnung anzeigen</label>
+              <small>Dezente Meldung mit „Einfrieren“-Button (max. 1× pro 30 Min., nie bei ignorierten angepinnten Tabs).</small>
+            </div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="ramWarningEnabled">
+            <span class="slider"></span>
+          </label>
         </div>
-        <label class="switch">
-          <input type="checkbox" id="ramWarningEnabled">
-          <span class="slider"></span>
-        </label>
+
+        <div class="row">
+          <div class="row-leading">
+            <div class="row-info">
+              <label for="ramWarningThresholdMB">Warnschwelle (geschätzter RAM in MB)</label>
+              <small>Standard: 220 MB. Misst echten JS-Heap (performance.memory) + DOM/Medien-Last.</small>
+            </div>
+          </div>
+          <input type="number" id="ramWarningThresholdMB" min="80" max="1500" step="10">
+        </div>
+      </div>
+      <p class="section-footer">
+        Hinweis: Chrome erlaubt Extensions keinen direkten Zugriff auf den Windows-Prozess-RAM. Für exakte OS-Werte drücke jederzeit <code>Shift + Esc</code>.
+      </p>
+    </section>
+
+    <!-- 7. Ultra-Sparmodus -->
+    <section class="section-group">
+      <div class="section-header">Ultra-Sparmodus</div>
+      <div class="card">
+        <div class="row">
+          <div class="row-leading">
+            <div class="icon-badge bg-green">
+              <svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            </div>
+            <div class="row-info">
+              <label for="ultraModeEnabled">Ultra-Sparmodus aktivieren</label>
+              <small>Nutzt Chromes native Netzwerk-Engine (declarativeNetRequest). Whitelist bleibt unberührt.</small>
+            </div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="ultraModeEnabled">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="row">
+          <div class="row-leading">
+            <div class="row-info">
+              <label for="ultraBlockTrackers">Tracker, Analytics &amp; Werbe-Skripte blockieren</label>
+              <small>Empfohlen – spart oft 20–40 % RAM &amp; CPU pro Seite ohne Layout-Probleme.</small>
+            </div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="ultraBlockTrackers">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="row">
+          <div class="row-leading">
+            <div class="row-info">
+              <label for="ultraBlockAutoplay">Autoplay-Videos automatisch pausieren</label>
+              <small>Stoppt von selbst startende Videos, bis du selbst auf Play klickst.</small>
+            </div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="ultraBlockAutoplay">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="row">
+          <div class="row-leading">
+            <div class="row-info">
+              <label for="ultraBlockFonts">Externe Webfonts blockieren (optional)</label>
+              <small>Websites nutzen schnelle Systemschriften statt großer Schriftdateien.</small>
+            </div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="ultraBlockFonts">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="row">
+          <div class="row-leading">
+            <div class="row-info">
+              <label for="ultraBlockMedia">Bilder &amp; Video-Streams blockieren (Extrem-Modus)</label>
+              <small>Maximale Ersparnis für reine Text-Recherche – Bilder/Videos werden nicht geladen.</small>
+            </div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="ultraBlockMedia">
+            <span class="slider"></span>
+          </label>
+        </div>
       </div>
 
-      <div class="row">
-        <div class="row-info">
-          <label for="ramWarningThresholdMB">Warnschwelle (geschätzter Tab-RAM in MB)</label>
-          <small>Standard: 220 MB. Niedriger = strenger, höher = nur bei extremen Speicherfressern.</small>
-        </div>
-        <input type="number" id="ramWarningThresholdMB" min="80" max="1500" step="10">
-      </div>
-
-      <div class="info-box">
-        <h3>ℹ️ Transparenter Hinweis zur RAM-Messung in Chrome</h3>
+      <div class="info-box accent-green">
+        <h3>Was der Ultra-Sparmodus macht, wenn er AN ist</h3>
         <ul>
-          <li>Chrome erlaubt regulären Extensions aus Sicherheitsgründen keinen direkten Zugriff auf den Windows-Prozess-RAM.</li>
-          <li>RAM Guard misst daher den echten <strong>JavaScript-Heap (<code>performance.memory</code>)</strong> jedes Tabs plus DOM-, Video-, Canvas- und Iframe-Last, um den realen RAM sehr zuverlässig abzuschätzen.</li>
-          <li>Für exakte OS-Prozesswerte kannst du jederzeit in Chrome <strong>Shift + Esc</strong> drücken.</li>
+          <li><strong>Tracker-Blocker:</strong> Blockiert bekannte Werbe-, Tracking- und Analyse-Skripte (z. B. DoubleClick, Hotjar, Clarity, Taboola, Outbrain, Google Analytics), bevor sie RAM belegen.</li>
+          <li><strong>Autoplay-Stopp:</strong> Pausiert automatisch startende Videos und schont RAM, CPU &amp; GPU.</li>
+          <li><strong>Optionale Webfonts / Medien:</strong> Nur wenn du die Schalter oben aktivierst, werden zusätzlich Schriften oder Bilder/Videos geblockt.</li>
+          <li><strong>Whitelist-Ausnahme:</strong> Deine Whitelist-Websites bleiben immer zu 100 % uneingeschränkt.</li>
+        </ul>
+      </div>
+
+      <div class="info-box accent-orange">
+        <h3>Was passiert, wenn du den Ultra-Sparmodus AUS machst</h3>
+        <ul>
+          <li>Alle Blockier-Regeln werden <strong>sofort vollständig deaktiviert</strong> – keine Filterung mehr im Hintergrund.</li>
+          <li>Alle neu geladenen Seiten öffnen wieder zu <strong>100 % normal</strong> mit allen Skripten, Schriften, Bildern und Autoplay-Videos.</li>
+          <li>Bereits offene Tabs zeigen zuvor blockierte Elemente nach einem kurzen <strong>Neu-Laden (F5)</strong> wieder normal an.</li>
+          <li>Es werden <strong>keine Cookies, Logins, Verläufe oder geparkten Tabs gelöscht</strong>.</li>
         </ul>
       </div>
     </section>
 
-    <!-- 6. Ultra-Sparmodus -->
-    <section class="card">
-      <h2>⚡ Ultra-Sparmodus</h2>
-      <p class="card-desc">Blockiert ressourcenfressende Inhalte bereits beim Laden von Websites über Chromes schnelle native Netzwerk-Engine (<code>declarativeNetRequest</code>).</p>
-
-      <div class="row">
-        <div class="row-info">
-          <label for="ultraModeEnabled">Ultra-Sparmodus aktivieren</label>
-          <small>Hauptschalter – greift sofort für alle neu geladenen Seiten (außer deiner Whitelist).</small>
+    <!-- 8. Tastenkürzel & Verwaltung -->
+    <section class="section-group">
+      <div class="section-header">Tastenkürzel &amp; Verwaltung</div>
+      <div class="card card-padded">
+        <div class="info-box accent-blue" style="margin-top:0;">
+          <h3>Shortcuts (anpassbar unter <code>chrome://extensions/shortcuts</code>)</h3>
+          <ul>
+            <li><strong>Alt + Shift + F</strong> → Alle anderen Tabs sofort einfrieren</li>
+            <li><strong>Alt + Shift + P</strong> → Alle anderen Tabs sofort parken</li>
+            <li><strong>Alt + Shift + O</strong> → Tab-Parkplatz öffnen</li>
+            <li><strong>Adressleiste: <code>p</code> + Leerzeichen</strong> → Geparkte Tabs sofort durchsuchen &amp; öffnen</li>
+          </ul>
         </div>
-        <label class="switch">
-          <input type="checkbox" id="ultraModeEnabled">
-          <span class="slider"></span>
-        </label>
-      </div>
-
-      <div class="row">
-        <div class="row-info">
-          <label for="ultraBlockTrackers">Tracker, Analytics & Werbe-Skripte blockieren</label>
-          <small>Empfohlen! Spart oft 20–40 % RAM & CPU pro Seite, ohne das Seitenlayout zu stören.</small>
+        <div style="margin-top:14px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+          <button id="btnResetStats" class="btn btn-danger btn-sm">Statistiken zurücksetzen</button>
+          <button id="btnSave" class="btn btn-primary">Einstellungen sichern</button>
         </div>
-        <label class="switch">
-          <input type="checkbox" id="ultraBlockTrackers">
-          <span class="slider"></span>
-        </label>
-      </div>
-
-      <div class="row">
-        <div class="row-info">
-          <label for="ultraBlockAutoplay">Autoplay-Videos automatisch pausieren</label>
-          <small>Stoppt automatisch startende Hintergrund-Videos. Wenn du selbst auf Play klickst, läuft das Video normal.</small>
-        </div>
-        <label class="switch">
-          <input type="checkbox" id="ultraBlockAutoplay">
-          <span class="slider"></span>
-        </label>
-      </div>
-
-      <div class="row">
-        <div class="row-info">
-          <label for="ultraBlockFonts">Externe Webfonts blockieren (optional)</label>
-          <small>Websites nutzen schnelle Systemschriften statt große Schriftdateien herunterzuladen.</small>
-        </div>
-        <label class="switch">
-          <input type="checkbox" id="ultraBlockFonts">
-          <span class="slider"></span>
-        </label>
-      </div>
-
-      <div class="row">
-        <div class="row-info">
-          <label for="ultraBlockMedia">Bilder & Video-Streams blockieren (Extrem-Modus!)</label>
-          <small>Maximale RAM-Ersparnis für reine Text-Recherche – Bilder und Videos werden auf nicht-gewhitelisteten Seiten nicht geladen.</small>
-        </div>
-        <label class="switch">
-          <input type="checkbox" id="ultraBlockMedia">
-          <span class="slider"></span>
-        </label>
-      </div>
-
-      <div class="info-box success">
-        <h3>✅ Was der Ultra-Sparmodus genau macht, wenn er AN ist:</h3>
-        <ul>
-          <li><strong>Tracker-Blocker:</strong> Blockiert bekannte Werbe-, Tracking- und Analyse-Skripte (z. B. DoubleClick, Hotjar, Clarity, Taboola, Outbrain, Google Analytics) direkt auf Netzwerkebene, bevor sie RAM belegen.</li>
-          <li><strong>Autoplay-Stopp:</strong> Pausiert Videos, die von selbst starten, und schont damit RAM, CPU und GPU.</li>
-          <li><strong>Optionale Webfonts / Medien:</strong> Nur wenn du die Schalter oben aktivierst, werden zusätzlich Schriftarten oder Bilder/Videos geblockt.</li>
-          <li><strong>Whitelist-Ausnahme:</strong> Seiten auf deiner Whitelist (z. B. YouTube, Gmail, WhatsApp) bleiben immer komplett unangetastet.</li>
-        </ul>
-      </div>
-
-      <div class="info-box warning">
-        <h3>🔄 Was genau passiert, wenn du den Ultra-Sparmodus AUS machst:</h3>
-        <ul>
-          <li>Alle Blockier-Regeln werden <strong>sofort vollständig deaktiviert</strong> – es läuft keinerlei Filterung mehr im Hintergrund.</li>
-          <li>Alle neu geöffneten Tabs und Seiten laden sofort wieder zu <strong>100 % normal</strong> mit allen Skripten, Schriften, Bildern und Autoplay-Videos.</li>
-          <li>Bei bereits geöffneten Tabs, auf denen zuvor Elemente blockiert waren, reicht ein einfaches <strong>Neu-Laden (F5)</strong>, um alles normal anzuzeigen.</li>
-          <li>Es werden dabei <strong>keine Cookies, Logins, Verläufe oder geparkten Tabs gelöscht</strong>.</li>
-        </ul>
-      </div>
-    </section>
-
-    <!-- 7. Tastenkürzel & Reset -->
-    <section class="card">
-      <h2>⌨️ Tastenkürzel & Verwaltung</h2>
-      <p class="card-desc">Standard-Shortcuts (jederzeit anpassbar unter <code>chrome://extensions/shortcuts</code>):</p>
-      <div class="info-box" style="margin-top:0;">
-        <ul>
-          <li><strong>Alt + Shift + F</strong> → Alle anderen Tabs sofort einfrieren</li>
-          <li><strong>Alt + Shift + P</strong> → Alle anderen Tabs sofort im Parkplatz parken</li>
-          <li><strong>Alt + Shift + O</strong> → Tab-Parkplatz öffnen</li>
-        </ul>
-      </div>
-      <div style="margin-top:14px; display:flex; gap:10px; justify-content:space-between; align-items:center;">
-        <button id="btnResetStats" class="btn btn-danger btn-sm">Statistiken zurücksetzen</button>
-        <button id="btnSave" class="btn btn-primary">💾 Einstellungen speichern</button>
       </div>
     </section>
   </div>
 
-  <div id="toast" class="toast">Gespeichert!</div>
+  <div id="toast" class="toast">Gespeichert</div>
   <script src="options.js"></script>
 </body>
 </html>

@@ -1,17 +1,21 @@
 let currentData = null;
 
+const SNOWFLAKE_SVG = '<svg viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93L4.93 19.07"/></svg>';
+const ARCHIVE_SVG = '<svg viewBox="0 0 24 24"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>';
+
 function formatMB(mb) {
   if (!mb || mb <= 0) return '0 MB';
   if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
   return `${Math.round(mb)} MB`;
 }
 
+let toastTimer = null;
 function showStatus(text) {
-  const bar = document.getElementById('statusBar');
-  bar.textContent = text;
-  setTimeout(() => {
-    if (bar.textContent === text) bar.textContent = '';
-  }, 2800);
+  const el = document.getElementById('statusToast');
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
 }
 
 function renderDashboard(data) {
@@ -22,9 +26,8 @@ function renderDashboard(data) {
   document.getElementById('statFrozen').textContent = frozenCount;
   document.getElementById('statSaved').textContent = formatMB(stats.estimatedSavedMB);
   document.getElementById('parkedCountBadge').textContent = parkedCount;
-  document.getElementById('dupStat').textContent = `${stats.totalDuplicatesClosed} Duplikate entfernt`;
+  document.getElementById('dupStat').textContent = `${stats.totalDuplicatesClosed} Duplikate`;
 
-  // Whitelist-Reihe für aktuellen Tab
   const domainEl = document.getElementById('currentDomain');
   const statusEl = document.getElementById('whitelistStatus');
   const wlBtn = document.getElementById('btnToggleWhitelist');
@@ -33,11 +36,11 @@ function renderDashboard(data) {
     domainEl.textContent = activeTab.domain;
     wlBtn.disabled = false;
     if (activeTab.whitelisted) {
-      statusEl.textContent = 'Auf Whitelist (geschützt)';
-      wlBtn.textContent = '✓ Geschützt';
+      statusEl.textContent = 'Auf Whitelist geschützt';
+      wlBtn.textContent = 'Geschützt';
       wlBtn.classList.add('active');
     } else {
-      statusEl.textContent = 'Wird automatisch verwaltet';
+      statusEl.textContent = 'Automatisch verwaltet';
       wlBtn.textContent = '+ Whitelist';
       wlBtn.classList.remove('active');
     }
@@ -49,7 +52,6 @@ function renderDashboard(data) {
     wlBtn.classList.remove('active');
   }
 
-  // Ultra-Sparmodus
   const ultraToggle = document.getElementById('toggleUltra');
   ultraToggle.checked = !!settings.ultraModeEnabled;
   const ultraDesc = document.getElementById('ultraDesc');
@@ -59,22 +61,24 @@ function renderDashboard(data) {
     if (settings.ultraBlockAutoplay) activeParts.push('Autoplay');
     if (settings.ultraBlockFonts) activeParts.push('Fonts');
     if (settings.ultraBlockMedia) activeParts.push('Medien');
-    ultraDesc.textContent = `Aktiv: ${activeParts.join(', ') || 'Keine Module'}`;
+    ultraDesc.textContent = `Aktiv: ${activeParts.join(' · ') || 'Keine Module'}`;
   } else {
-    ultraDesc.textContent = 'Aus (Details in den Einstellungen)';
+    ultraDesc.textContent = 'Aus – Details in den Einstellungen';
   }
 
-  // Tab-Liste
   const listEl = document.getElementById('tabList');
   listEl.innerHTML = '';
 
   if (!tabs || tabs.length === 0) {
-    listEl.innerHTML = '<div class="empty">Keine Web-Tabs offen.</div>';
+    listEl.innerHTML = '<div class="empty">Keine Web-Tabs geöffnet.</div>';
     return;
   }
 
   for (const tab of tabs) {
-    const isHeavy = !tab.discarded && tab.estimatedMB >= settings.ramWarningThresholdMB && !(tab.pinned && settings.pinnedMode === 'ignore');
+    const isHeavy =
+      !tab.discarded &&
+      tab.estimatedMB >= settings.ramWarningThresholdMB &&
+      !(tab.pinned && settings.pinnedMode === 'ignore');
 
     const item = document.createElement('div');
     item.className = `tab-item${isHeavy ? ' heavy' : ''}${tab.discarded ? ' frozen' : ''}`;
@@ -96,7 +100,7 @@ function renderDashboard(data) {
     badges.className = 'tab-badges';
 
     if (tab.discarded) {
-      badges.appendChild(makeTag('❄ Eingefroren (0 MB)', 'frozen'));
+      badges.appendChild(makeTag('Eingefroren · 0 MB', 'frozen'));
     } else if (tab.estimatedMB > 0) {
       const cls = isHeavy ? 'ram-high' : (tab.estimatedMB >= 130 ? 'ram-med' : 'ram-low');
       const heapStr = tab.jsHeapMB > 0 ? ` · JS ${tab.jsHeapMB} MB` : '';
@@ -105,10 +109,10 @@ function renderDashboard(data) {
       badges.appendChild(makeTag('Aktiv', ''));
     }
 
-    if (tab.pinned) badges.appendChild(makeTag('📌 Angepinnt', 'pin'));
-    if (tab.audible) badges.appendChild(makeTag('🔊 Audio', ''));
-    if (tab.formDirty) badges.appendChild(makeTag('✎ Eingabe geschützt', 'form'));
-    if (tab.whitelisted) badges.appendChild(makeTag('★ Whitelist', ''));
+    if (tab.pinned) badges.appendChild(makeTag('Angepinnt', 'pin'));
+    if (tab.audible) badges.appendChild(makeTag('Audio', ''));
+    if (tab.formDirty) badges.appendChild(makeTag('Eingabe', 'form'));
+    if (tab.whitelisted) badges.appendChild(makeTag('Whitelist', ''));
 
     meta.appendChild(title);
     meta.appendChild(badges);
@@ -119,11 +123,11 @@ function renderDashboard(data) {
     if (!tab.active && !tab.discarded) {
       const freezeBtn = document.createElement('button');
       freezeBtn.className = 'mini-btn';
-      freezeBtn.textContent = '❄';
+      freezeBtn.innerHTML = SNOWFLAKE_SVG;
       freezeBtn.title = 'Diesen Tab einfrieren';
       freezeBtn.onclick = async () => {
         await chrome.runtime.sendMessage({ type: 'FREEZE_TAB', tabId: tab.id, estimatedMB: tab.estimatedMB });
-        showStatus('Tab eingefroren!');
+        showStatus('Tab eingefroren');
         loadDashboard();
       };
       btns.appendChild(freezeBtn);
@@ -132,11 +136,11 @@ function renderDashboard(data) {
     if (!tab.active) {
       const parkBtn = document.createElement('button');
       parkBtn.className = 'mini-btn';
-      parkBtn.textContent = '📦';
+      parkBtn.innerHTML = ARCHIVE_SVG;
       parkBtn.title = 'Diesen Tab in den Parkplatz verschieben';
       parkBtn.onclick = async () => {
         await chrome.runtime.sendMessage({ type: 'PARK_TAB', tabId: tab.id, estimatedMB: tab.estimatedMB });
-        showStatus('Tab geparkt (0 RAM)!');
+        showStatus('Tab geparkt (0 RAM)');
         loadDashboard();
       };
       btns.appendChild(parkBtn);
@@ -163,13 +167,13 @@ async function loadDashboard() {
 
 document.getElementById('btnFreezeOthers').addEventListener('click', async () => {
   const resp = await chrome.runtime.sendMessage({ type: 'FREEZE_OTHERS', windowOnly: false });
-  showStatus(`${resp?.count || 0} Tab(s) eingefroren!`);
+  showStatus(`${resp?.count || 0} Tab(s) eingefroren`);
   loadDashboard();
 });
 
 document.getElementById('btnParkOthers').addEventListener('click', async () => {
   const resp = await chrome.runtime.sendMessage({ type: 'PARK_OTHERS', windowOnly: false });
-  showStatus(`${resp?.count || 0} Tab(s) in den Parkplatz verschoben!`);
+  showStatus(`${resp?.count || 0} Tab(s) geparkt`);
   loadDashboard();
 });
 
@@ -186,7 +190,7 @@ document.getElementById('btnToggleWhitelist').addEventListener('click', async ()
 document.getElementById('toggleUltra').addEventListener('change', async (e) => {
   const enabled = e.target.checked;
   await chrome.runtime.sendMessage({ type: 'TOGGLE_ULTRA_MODE', enabled });
-  showStatus(enabled ? 'Ultra-Sparmodus aktiviert!' : 'Ultra-Sparmodus deaktiviert (Tabs ggf. neu laden)');
+  showStatus(enabled ? 'Ultra-Sparmodus aktiviert' : 'Ultra-Sparmodus aus (F5 für offene Tabs)');
   loadDashboard();
 });
 

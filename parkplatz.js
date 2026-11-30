@@ -2,11 +2,13 @@ let parkedTabs = [];
 
 const $ = (id) => document.getElementById(id);
 
+let toastTimer = null;
 function showToast(msg) {
   const t = $('toast');
   t.textContent = msg;
   t.classList.add('show');
-  setTimeout(() => t.classList.remove('show'), 2200);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
 }
 
 function formatDate(ts) {
@@ -41,9 +43,9 @@ async function restoreItem(item, removeFromList = true) {
   await chrome.tabs.create({ url: item.url, active: false });
   if (removeFromList) {
     await saveParked(parkedTabs.filter((x) => x.id !== item.id));
-    showToast('Tab wiederhergestellt');
+    showToast('Tab aus Parkplatz geholt');
   } else {
-    showToast('Tab im Hintergrund geöffnet (im Parkplatz behalten)');
+    showToast('Im Hintergrund geöffnet (behalten)');
   }
 }
 
@@ -64,7 +66,7 @@ function render() {
     listEl.innerHTML = `
       <div class="empty-state">
         <h3>${parkedTabs.length === 0 ? 'Dein Tab-Parkplatz ist leer' : 'Keine Treffer für deine Suche'}</h3>
-        <p style="margin-top:6px;">Lange inaktive Tabs landen hier automatisch (Stufe 2) – oder per Klick auf „Alle anderen parken“ im Popup.</p>
+        <p>Lange inaktive Tabs landen hier automatisch (Stufe 2) – oder per Klick auf „Alle parken“ im Popup.</p>
       </div>
     `;
     return;
@@ -101,7 +103,7 @@ function render() {
 
     const reasonSpan = document.createElement('span');
     reasonSpan.className = `badge-reason${item.reason === 'manual' ? ' manual' : ''}`;
-    reasonSpan.textContent = item.reason === 'manual' ? 'Manuell geparkt' : 'Auto-Timer';
+    reasonSpan.textContent = item.reason === 'manual' ? 'Manuell' : 'Auto-Timer';
 
     meta.appendChild(domSpan);
     meta.appendChild(timeSpan);
@@ -120,7 +122,8 @@ function render() {
 
     const btnKeep = document.createElement('button');
     btnKeep.className = 'btn btn-sm';
-    btnKeep.textContent = 'Öffnen & behalten';
+    btnKeep.textContent = 'Behalten';
+    btnKeep.title = 'Öffnen, aber im Parkplatz behalten';
     btnKeep.onclick = () => restoreItem(item, false);
 
     const btnDel = document.createElement('button');
@@ -183,14 +186,17 @@ $('importFile').addEventListener('change', async (e) => {
     const parsed = JSON.parse(text);
     if (!Array.isArray(parsed)) throw new Error('Invalid');
     const valid = parsed.filter((x) => x && typeof x.url === 'string' && /^https?:\/\//i.test(x.url));
-    const merged = [...valid.map((x) => ({
-      id: x.id || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      title: x.title || x.url,
-      url: x.url,
-      favIconUrl: x.favIconUrl || '',
-      parkedAt: x.parkedAt || Date.now(),
-      reason: x.reason || 'manual'
-    })), ...parkedTabs];
+    const merged = [
+      ...valid.map((x) => ({
+        id: x.id || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        title: x.title || x.url,
+        url: x.url,
+        favIconUrl: x.favIconUrl || '',
+        parkedAt: x.parkedAt || Date.now(),
+        reason: x.reason || 'manual'
+      })),
+      ...parkedTabs
+    ];
     await saveParked(merged.slice(0, 500));
     showToast(`${valid.length} Tab(s) importiert`);
   } catch {
@@ -207,6 +213,11 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 
 (async () => {
+  // Optionaler Suchfilter aus ?q=... (z. B. vom Liquid-Glass-Banner oder Omnibox)
+  const params = new URLSearchParams(window.location.search);
+  const qParam = params.get('q');
+  if (qParam) $('searchInput').value = qParam;
+
   const data = await chrome.storage.local.get('parkedTabs');
   parkedTabs = data.parkedTabs || [];
   render();

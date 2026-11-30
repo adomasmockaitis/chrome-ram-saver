@@ -1,10 +1,18 @@
 # ⚡ RAM Guard – Hybrid Tab & Memory Saver (Chrome Extension)
 
-Eine ultra-schlanke, datenschutzfreundliche **Manifest-V3 Chrome-Extension** (reines Vanilla JS/HTML/CSS, ohne Frameworks und ohne Tracking), die den Arbeitsspeicherverbrauch von Google Chrome drastisch reduziert.
+Eine ultra-schlanke, datenschutzfreundliche **Manifest-V3 Chrome-Extension** im **Apple Human Interface Guidelines (Liquid Glass)** Design (automatischer Light & Dark Mode, reines Vanilla JS/HTML/CSS, ohne Frameworks und ohne Tracking), die den Arbeitsspeicherverbrauch von Google Chrome drastisch reduziert.
 
 ---
 
 ## ✨ Funktionen
+
+### 🎨 Apple Liquid Glass UI (neu in v1.1.0)
+- Gestaltet nach den **Apple Human Interface Guidelines**: ruhige, gruppierte iOS-Flächen für Inhalte kombiniert mit echtem **Liquid Glass** für schwebende Navigationsleisten, Toasts und In-Page-Vorschlagsbanner.
+- Automatischer **Light & Dark Mode** (`prefers-color-scheme`), SF-Pro-Typografie, adaptive Apple-Systemfarben und native iOS-Switches.
+
+### 🔍 Smarte Tab-Parkplatz-Vorschläge (neu in v1.1.0)
+- **Automatischer Liquid-Glass-Vorschlag beim Website-Besuch**: Wenn z. B. YouTube-Tabs wegen Zeitablauf im Parkplatz gelandet sind und du später in einem neuen Tab wieder `youtube.com` öffnest, gleitet oben rechts eine dezente Apple-Glass-Karte herein – mit 1-Klick-Option, den geparkten Tab direkt hier oder in einem neuen Tab hervorzuholen.
+- **Adressleisten-Suche (`p `)**: Tippe in Chrome einfach `p` + Leerzeichen + Suchbegriff (z. B. `p youtube`) ein, um passende geparkte Tabs sofort beim Tippen angezeigt zu bekommen und per Enter aus dem Parkplatz zu holen.
 
 ### ❄📦 2-Stufen-Hybrid-System
 1. **Stufe 1 – Aggressives Einfrieren (`chrome.tabs.discard`)**: Inaktive Tabs werden nach einem frei einstellbaren Timer (Standard: **5 Minuten**) aus dem RAM entladen. Der Tab bleibt in der Tableiste sichtbar und lädt erst beim Anklicken neu.
@@ -39,16 +47,22 @@ Nutzt Chromes schnelle, native Netzwerk-Engine (`declarativeNetRequest`):
 
 ---
 
+## 📦 Versionen & Releases (auch ältere Versionen laden)
+
+Alle veröffentlichten Versionen (inkl. fertiger ZIP-Dateien zum direkten Entpacken) findest du unter **[Releases](https://github.com/adomasmockaitis/chrome-ram-saver/releases)**:
+- **`v1.1.0`** *(aktuell)* – Apple HIG Liquid Glass Redesign (Light & Dark Mode) + Smarte Parkplatz-Vorschläge (Floating Banner & `p ` Omnibox-Suche)
+- **`v1.0.0`** – Erste Version im klassischen Dark-Slate-Design
+
+---
+
 ## 📥 Installation auf jedem PC (Chrome / Edge / Brave)
 
-Da die Extension als entpackte Entwickler-Erweiterung läuft, kannst du sie in unter 30 Sekunden auf jedem Rechner installieren:
-
-1. **Repository herunterladen**:
-   - Entweder per Git klonen:
+1. **Version herunterladen**:
+   - **Einfachster Weg:** Lade dir unter **[Releases](https://github.com/adomasmockaitis/chrome-ram-saver/releases)** die gewünschte Version (z. B. `ram-guard-v1.1.0.zip` oder `v1.0.0`) herunter und entpacke sie in einen festen Ordner.
+   - **Oder per Git:**
      ```bash
      git clone https://github.com/adomasmockaitis/chrome-ram-saver.git
      ```
-   - Oder auf GitHub oben rechts auf **Code → Download ZIP** klicken und das ZIP-Archiv in einen festen Ordner entpacken.
 2. Öffne in Chrome die Adresse:
    ```text
    chrome://extensions
@@ -58,44 +72,25 @@ Da die Extension als entpackte Entwickler-Erweiterung läuft, kannst du sie in u
 5. Wähle den entpackten Projektordner aus (den Ordner, in dem die `manifest.json` liegt).
 6. Pinne **RAM Guard** über das Puzzle-Symbol in deiner Chrome-Leiste an – fertig!
 
-### Updates auf einem anderen PC einspielen
+### Updates einspielen
 Wenn du per `git clone` installiert hast:
 ```bash
 git pull
 ```
-Danach in `chrome://extensions` bei **RAM Guard** einfach auf das **Neu-laden-Symbol (↻)** klicken.
+Danach in `chrome://extensions` bei **RAM Guard** auf das **Neu-laden-Symbol (↻)** klicken.
 
 ---
 
-## ⌨️ Tastenkürzel
+## ⌨️ Tastenkürzel & Omnibox
 
 Die Tastenkürzel lassen sich jederzeit unter `chrome://extensions/shortcuts` anpassen:
 
-| Shortcut | Aktion |
+| Shortcut / Befehl | Aktion |
 |---|---|
 | `Alt + Shift + F` | Alle anderen Tabs sofort einfrieren |
 | `Alt + Shift + P` | Alle anderen Tabs sofort in den Tab-Parkplatz verschieben |
 | `Alt + Shift + O` | Tab-Parkplatz öffnen |
-
----
-
-## 🗂 Projektstruktur
-
-```text
-chrome-ram-saver/
-├── manifest.json       # Manifest V3 Konfiguration, Berechtigungen & Shortcuts
-├── background.js       # Event-basierter Service Worker (Timer, Freeze, Park, Duplikate, DNR)
-├── content.js          # Minimalistisches Content-Script (Formularschutz, RAM-Messung, Autoplay)
-├── popup.html/css/js   # Dashboard-Popup mit 1-Klick-Aktionen & Tab-RAM-Übersicht
-├── parkplatz.html/js   # Tab-Parkplatz (Suche, Wiederherstellen, JSON Export/Import)
-├── options.html/js     # Vollständige Einstellungsseite inkl. Ultra-Sparmodus-Erklärung
-├── styles.css          # Gemeinsames Dark-Theme Styling
-├── rules/
-│   ├── trackers.json   # declarativeNetRequest Regeln für Tracker/Analytics
-│   ├── fonts.json      # Optionale Webfont-Blockierregel
-│   └── media.json      # Optionale Bild-/Medien-Blockierregel
-└── icons/              # Extension-Icons (16, 48, 128 px)
-```
+| `p` + Leerzeichen *(Adressleiste)* | Geparkte Tabs direkt beim Tippen suchen & aus dem Parkplatz holen |
 
 ---
 
