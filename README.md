@@ -10,8 +10,9 @@ Eine ultra-schlanke, datenschutzfreundliche **Manifest-V3 Chrome-Extension** im 
 - Gestaltet nach den **Apple Human Interface Guidelines**: ruhige, gruppierte iOS-Flächen für Inhalte kombiniert mit echtem **Liquid Glass** für schwebende Navigationsleisten, Toasts und In-Page-Vorschlagsbanner.
 - Automatischer **Light & Dark Mode** (`prefers-color-scheme`), SF-Pro-Typografie, adaptive Apple-Systemfarben und native iOS-Switches.
 
-### 🔍 Smarte Tab-Parkplatz-Vorschläge (v1.2.0)
-- **Direkt in der normalen Chrome-Adressleiste (ohne Kürzel!)**: Geparkte Tabs werden automatisch in *Weitere Lesezeichen → `📦 RAM Guard Parkplatz`* mit dem klaren Titel **`[📦 Parkplatz] <Seitentitel>`** synchronisiert. Tippst du einfach **`youtube`** in einen neuen Tab ein, schlägt Chrome dir sofort deine geparkten YouTube-Tabs direkt neben den Google-Vorschlägen vor – und räumt sie beim Öffnen automatisch wieder aus dem Parkplatz!
+### 🔍 Smarte Tab-Parkplatz-Vorschläge & Apple Spotlight Neuer Tab (v1.3.0)
+- **Apple Liquid-Glass Neuer Tab (jederzeit an-/abschaltbar)**: Optionales Apple-Spotlight-Suchfeld für neue Tabs mit dynamisch darunter angedockter Ergebnisliste in fester Reihenfolge: **1. Standard-Website → 2. Passende Tabs aus deinem Tab-Parkplatz → 3. Google-Suche** (komplett per Tastatur mit `↑`/`↓` + `Enter` bedienbar, inkl. eigener Schnellzugriffe und zuletzt geparkter Tabs). Wenn ausgeschaltet, bleibt Chromes Standard-Neuer-Tab zu 100 % unberührt.
+- **Direkt in der normalen Chrome-Adressleiste (ohne Kürzel!)**: Geparkte Tabs werden automatisch in *Weitere Lesezeichen → `📦 RAM Guard Parkplatz`* im klaren Link-Format **`domain/… [📦 Parkplatz]`** synchronisiert. Tippst du einfach **`youtube`** in einen neuen Tab ein, schlägt Chrome dir sofort deine geparkten YouTube-Tabs vor – und räumt sie beim Öffnen automatisch wieder aus dem Parkplatz!
 - **Live-Vorschlag in der Google-Suche & auf Websites**: Beim Tippen in die Google-/Bing-/DuckDuckGo-Suche oder beim Öffnen einer Domain mit geparkten Tabs gleitet oben rechts eine Apple-Liquid-Glass-Karte mit deutlichem **`AUS DEINEM TAB-PARKPLATZ`**-Badge herein.
 - **Zusätzliche Adressleisten-Suche (`p `)**: Tippe `p` + Leerzeichen + Suchbegriff für eine reine Parkplatz-Suche ohne Google-Treffer.
 
@@ -51,8 +52,9 @@ Nutzt Chromes schnelle, native Netzwerk-Engine (`declarativeNetRequest`):
 ## 📦 Versionen & Releases (auch ältere Versionen laden)
 
 Alle veröffentlichten Versionen (inkl. fertiger ZIP-Dateien zum direkten Entpacken) findest du unter **[Releases](https://github.com/adomasmockaitis/chrome-ram-saver/releases)**:
-- **`v1.2.0`** *(aktuell)* – Direkte **`[📦 Parkplatz]`**-Vorschläge in der normalen Chrome-Adressleiste (ohne Kürzel) + Live-Vorschläge in der Google-Suche + deutlicheres `AUS DEINEM TAB-PARKPLATZ`-Badge
-- **`v1.1.0`** – Apple HIG Liquid Glass Redesign (Light & Dark Mode) + Smarte Parkplatz-Vorschläge (Floating Banner & `p ` Omnibox-Suche)
+- **`v1.3.0`** *(aktuell)* – Optionaler, an-/abschaltbarer **Apple Liquid-Glass Neuer Tab (Spotlight-Suche)** mit fester Reihenfolge (1. Website → 2. Tab-Parkplatz → 3. Google) + eigene Schnellzugriffe
+- **`v1.2.2`** – Direkte Link-/Domain-fokussierte **`[📦 Parkplatz]`**-Vorschläge in der normalen Chrome-Adressleiste + Live-Vorschläge in der Google-Suche
+- **`v1.1.0`** – Apple HIG Liquid Glass Redesign (Light & Dark Mode) + Smarte Parkplatz-Vorschläge
 - **`v1.0.0`** – Erste Version im klassischen Dark-Slate-Design
 
 ---

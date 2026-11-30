@@ -15,6 +15,7 @@ const DEFAULT_SETTINGS = {
   protectForms: true,
   suggestParkedOnVisit: true,
   syncParkedToBookmarks: true,
+  customNewTabEnabled: true,
 
   autoCloseDuplicates: true,
   duplicatesScope: 'all', // 'all' | 'window'
@@ -819,6 +820,18 @@ chrome.tabs.onCreated.addListener(async (tab) => {
   const { tabActivity } = await getSessionState();
   tabActivity[tab.id] = { lastActiveAt: Date.now() };
   await setSessionState({ tabActivity });
+
+  const isDefaultNewTab =
+    tab.pendingUrl === 'chrome://newtab/' ||
+    tab.url === 'chrome://newtab/' ||
+    tab.pendingUrl === 'chrome://newtab' ||
+    tab.url === 'chrome://newtab';
+  if (isDefaultNewTab && !tab.incognito) {
+    const settings = await getSettings();
+    if (settings.customNewTabEnabled) {
+      chrome.tabs.update(tab.id, { url: chrome.runtime.getURL('newtab.html') }).catch(() => {});
+    }
+  }
 });
 
 chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {

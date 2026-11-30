@@ -62,6 +62,7 @@ function populateForm(s) {
 
   $('suggestParkedOnVisit').checked = s.suggestParkedOnVisit !== false;
   $('syncParkedToBookmarks').checked = s.syncParkedToBookmarks !== false;
+  $('customNewTabEnabled').checked = s.customNewTabEnabled !== false;
 
   $('pinnedMode').value = s.pinnedMode || 'ignore';
   $('pinnedFreezeMinutes').value = s.pinnedFreezeMinutes;
@@ -102,6 +103,7 @@ async function saveAll(toastText = 'Einstellungen gesichert') {
 
     suggestParkedOnVisit: $('suggestParkedOnVisit').checked,
     syncParkedToBookmarks: $('syncParkedToBookmarks').checked,
+    customNewTabEnabled: $('customNewTabEnabled').checked,
 
     pinnedMode: $('pinnedMode').value,
     pinnedFreezeMinutes: pinnedFreezeMin,

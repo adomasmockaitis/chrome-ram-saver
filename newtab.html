@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <title>Neuer Tab – RAM Guard</title>
+  <link rel="stylesheet" href="newtab.css">
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true"></div>
+
+  <!-- Floating Liquid Glass Top Bar -->
+  <header class="top-bar">
+    <div class="glass-pill stats-pill" id="statsPill">
+      <img src="icons/icon48.png" alt="RAM Guard">
+      <span id="statsText">RAM Guard</span>
+    </div>
+
+    <div class="top-actions">
+      <a class="glass-pill" href="parkplatz.html" id="linkParkplatz">
+        <svg viewBox="0 0 24 24"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
+        Parkplatz (<span id="parkCount">0</span>)
+      </a>
+      <a class="glass-pill" href="options.html">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        Einstellungen
+      </a>
+      <button class="glass-pill subtle" id="btnDisableNewTab" title="Apple Neuer Tab ausschalten und künftig wieder Chromes Standard-Tab nutzen">
+        Standard-Tab nutzen
+      </button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <div class="clock-block">
+      <div class="clock" id="clock">00:00</div>
+      <div class="date" id="date"></div>
+    </div>
+
+    <!-- Apple Spotlight Liquid-Glass Search + Dynamisch angedocktes Ergebnis-Panel -->
+    <section class="spotlight-wrap" id="spotlightWrap">
+      <div class="search-glass">
+        <svg class="search-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        <input
+          type="text"
+          id="searchInput"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="Website, Tab-Parkplatz oder Google durchsuchen…"
+          autofocus
+        >
+        <button id="btnClearSearch" class="clear-btn hidden" title="Leeren (Esc)">✕</button>
+      </div>
+
+      <!-- Dynamisch genau bündig darunter (1. Website → 2. Tab-Parkplatz → 3. Google) -->
+      <div id="resultsPanel" class="results-glass hidden" role="listbox"></div>
+    </section>
+
+    <!-- Schnellzugriffe -->
+    <section class="shortcuts-section" id="shortcutsSection">
+      <div class="shortcuts-grid" id="shortcutsGrid"></div>
+    </section>
+
+    <!-- Zuletzt geparkte Tabs (0 MB RAM) -->
+    <section class="recent-parked hidden" id="recentParkedSection">
+      <div class="section-head">
+        <span>Zuletzt geparkt · 0 MB RAM</span>
+        <a href="parkplatz.html">Alle ansehen</a>
+      </div>
+      <div class="recent-list" id="recentParkedList"></div>
+    </section>
+  </main>
+
+  <!-- Kleines Apple-Sheet zum Hinzufügen eines Schnellzugriffs -->
+  <div id="shortcutModal" class="modal-backdrop hidden">
+    <div class="modal-glass">
+      <h2>Schnellzugriff hinzufügen</h2>
+      <div class="modal-fields">
+        <input type="text" id="scName" placeholder="Name (z. B. YouTube)">
+        <input type="text" id="scUrl" placeholder="URL (z. B. youtube.com)">
+      </div>
+      <div class="modal-actions">
+        <button id="btnCancelSc" class="pill-btn">Abbrechen</button>
+        <button id="btnSaveSc" class="pill-btn primary">Hinzufügen</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="newtab.js"></script>
+</body>
+</html>
