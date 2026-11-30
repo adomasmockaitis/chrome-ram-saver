@@ -501,6 +501,11 @@ body.layout-top-left .spotlight-wrap {
 .res-icon.site svg { stroke: var(--blue); }
 .res-icon.park { background: rgba(52, 199, 89, 0.16); }
 .res-icon.park svg { stroke: var(--green); }
+.res-icon.history-search { background: rgba(175, 82, 222, 0.14); }
+.res-icon.history-search svg { stroke: #AF52DE; }
+@media (prefers-color-scheme: dark) {
+  .res-icon.history-search svg { stroke: #BF5AF2; }
+}
 
 .res-text {
   flex: 1;

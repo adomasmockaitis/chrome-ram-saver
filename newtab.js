@@ -35,6 +35,9 @@ let flatResults = [];
 let selectedIndex = 0;
 let googleSuggestions = [];
 let googleSuggestQuery = '';
+let historyPages = [];
+let historySearches = [];
+let historyQuery = '';
 let suggestTimer = null;
 let suggestAbort = null;
 
@@ -223,7 +226,7 @@ async function fetchGoogleSuggestions(query) {
   try {
     const resp = await fetch(
       `https://suggestqueries.google.com/complete/search?client=chrome&hl=de&q=${encodeURIComponent(q)}`,
-      { signal: suggestAbort.signal }
+      { signal: suggestAbort.signal, credentials: 'omit' }
     );
     if (!resp.ok) return;
     const data = await resp.json();
@@ -235,6 +238,90 @@ async function fetchGoogleSuggestions(query) {
       .filter((s) => typeof s === 'string' && s.trim().toLowerCase() !== qLower)
       .slice(0, 6);
     googleSuggestQuery = q;
+    renderSearchResults();
+  } catch (_) {}
+}
+
+// Lokalen Chrome-Verlauf abfragen (1:1 wie Chromes Adressleiste: frühere Suchen mit Uhr-Symbol + besuchte URLs)
+function extractSearchQueryFromUrl(url) {
+  try {
+    const u = new URL(url);
+    const h = u.hostname.toLowerCase();
+    if (/(^|\.)google\.[a-z.]+$/.test(h) && u.pathname === '/search') {
+      return (u.searchParams.get('q') || '').trim();
+    }
+    if (/(^|\.)bing\.com$/.test(h) && u.pathname === '/search') {
+      return (u.searchParams.get('q') || '').trim();
+    }
+    if (/(^|\.)duckduckgo\.com$/.test(h) && u.searchParams.has('q')) {
+      return (u.searchParams.get('q') || '').trim();
+    }
+  } catch (_) {}
+  return '';
+}
+
+async function fetchChromeHistory(query) {
+  if (!chrome.history) return;
+  const q = query.trim();
+  if (!q) {
+    historyPages = [];
+    historySearches = [];
+    historyQuery = '';
+    return;
+  }
+
+  try {
+    const items = await chrome.history.search({
+      text: q,
+      maxResults: 45,
+      startTime: 0
+    });
+    if ($('searchInput').value.trim() !== q) return;
+
+    const qLower = q.toLowerCase();
+    const tokens = qLower.split(/\s+/).filter(Boolean);
+    const seenSearches = new Set();
+    const seenUrls = new Set();
+    const searches = [];
+    const pages = [];
+
+    // Nach Besuchshäufigkeit + Aktualität gewichten (ähnlich Chromes Adressleiste)
+    const sorted = [...items].sort((a, b) => {
+      const scoreA = (a.visitCount || 1) * 2 + (a.typedCount || 0) * 8;
+      const scoreB = (b.visitCount || 1) * 2 + (b.typedCount || 0) * 8;
+      if (scoreB !== scoreA) return scoreB - scoreA;
+      return (b.lastVisitTime || 0) - (a.lastVisitTime || 0);
+    });
+
+    for (const item of sorted) {
+      if (!item.url || item.url.startsWith('chrome://') || item.url.startsWith('chrome-extension://')) continue;
+
+      const pastSearch = extractSearchQueryFromUrl(item.url);
+      if (pastSearch) {
+        const key = pastSearch.toLowerCase();
+        if (tokens.every((t) => key.includes(t)) && !seenSearches.has(key)) {
+          seenSearches.add(key);
+          searches.push(pastSearch);
+        }
+        continue;
+      }
+
+      // Zufällige Tracking-Codes ignorieren (sauberes Matching auf Domain/Pfad + Titel bei >= 3 Zeichen)
+      const searchable = getSearchableUrlText(item.url);
+      const titleLower = (item.title || '').toLowerCase();
+      const urlHit = tokens.every((t) => searchable.includes(t));
+      const titleHit = qLower.length >= 3 && tokens.every((t) => titleLower.includes(t));
+      if (!urlHit && !titleHit) continue;
+
+      const norm = item.url.split('#')[0];
+      if (seenUrls.has(norm)) continue;
+      seenUrls.add(norm);
+      pages.push(item);
+    }
+
+    historySearches = searches.slice(0, 3);
+    historyPages = pages.slice(0, 6);
+    historyQuery = q;
     renderSearchResults();
   } catch (_) {}
 }
@@ -288,7 +375,24 @@ function resolvePrimarySite(query) {
     return { label: known.host, url: known.url, sub: `${known.name} · Standard-Website` };
   }
 
-  // 4) Basisdomain eines geparkten Tabs (z. B. Nutzer tippt "kaufl" und hat kaufland.de geparkt)
+  // 4) Häufig besuchte Domain aus deinem eigenen Chrome-Verlauf (z. B. moodle.tu-darmstadt.de, ebay.de)
+  const histHostMatch = historyPages.find((h) => {
+    try {
+      const host = new URL(h.url).hostname.replace(/^www\./, '').toLowerCase();
+      return host.startsWith(q);
+    } catch {
+      return false;
+    }
+  });
+  if (histHostMatch) {
+    try {
+      const u = new URL(histHostMatch.url);
+      const host = u.hostname.replace(/^www\./, '');
+      return { label: host, url: `${u.protocol}//${u.hostname}`, sub: 'Standard-Website (Verlauf)' };
+    } catch (_) {}
+  }
+
+  // 5) Basisdomain eines geparkten Tabs (z. B. Nutzer tippt "kaufl" und hat kaufland.de geparkt)
   const parkedHostMatch = parkedTabs.find((p) => {
     try {
       const h = new URL(p.url).hostname.replace(/^www\./, '').toLowerCase();
@@ -579,7 +683,7 @@ function renderSearchResults() {
     resultsItemsEl.appendChild(group);
   };
 
-  // Feste Wunsch-Reihenfolge: Website -> Tab-Parkplatz -> Google-Suche & Live-Vorschläge
+  // Feste Wunsch-Reihenfolge: Website -> Tab-Parkplatz -> Chrome-Verlauf -> Google (Uhr-Verlauf + Live-Vorschläge)
   if (primarySite) {
     buildGroup('Website', false, [
       {
@@ -609,10 +713,51 @@ function renderSearchResults() {
     );
   }
 
+  // Echter Chrome-Verlauf (dedupliziert gegen Standard-Website & Tab-Parkplatz)
+  const parkedUrlSet = new Set(parkedMatches.map((p) => p.url.split('#')[0]));
+  const primaryNorm = primarySite ? primarySite.url.replace(/\/$/, '') : '';
+  const dedupedHistory = historyPages
+    .filter((h) => {
+      const clean = h.url.split('#')[0];
+      if (parkedUrlSet.has(clean)) return false;
+      if (primaryNorm && clean.replace(/\/$/, '') === primaryNorm) return false;
+      return true;
+    })
+    .slice(0, 4);
+
+  if (dedupedHistory.length > 0) {
+    buildGroup(
+      'Aus deinem Verlauf',
+      false,
+      dedupedHistory.map((h) => ({
+        kind: 'history',
+        primary: formatCleanLink(h.url, 62),
+        secondary: h.title || '',
+        url: h.url,
+        iconImg: getFavicon(h.url),
+        badge: 'Verlauf'
+      }))
+    );
+  }
+
   const searchSvg = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>';
-  // Vorherige Google-Vorschläge bleiben weich erhalten, bis die neuen eintreffen -> kein Flackern/Zusammenklappen!
-  const liveList = googleSuggestions.filter((s) => s.toLowerCase() !== q.toLowerCase()).slice(0, 5);
+  const clockHistorySvg = '<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>';
+
+  // Frühere eigene Google-Suchen (mit Uhr-Symbol 🕒) + aktuelle Suche + Live-Google-Vorschläge (mit Lupe 🔍)
+  const pastSearchList = historySearches.filter((s) => s.toLowerCase() !== q.toLowerCase()).slice(0, 3);
+  const pastLowerSet = new Set([q.toLowerCase(), ...pastSearchList.map((s) => s.toLowerCase())]);
+  const liveList = googleSuggestions.filter((s) => !pastLowerSet.has(s.toLowerCase())).slice(0, 4);
+
   const googleItems = [
+    ...pastSearchList.map((term) => ({
+      kind: 'history-search',
+      compact: true,
+      primary: term,
+      secondary: '',
+      url: `https://www.google.com/search?q=${encodeURIComponent(term)}`,
+      iconSvg: clockHistorySvg,
+      badge: 'Gesucht'
+    })),
     {
       kind: 'google',
       compact: true,
@@ -773,11 +918,18 @@ $('searchInput').addEventListener('input', () => {
   if (!q) {
     googleSuggestions = [];
     googleSuggestQuery = '';
+    historyPages = [];
+    historySearches = [];
+    historyQuery = '';
   }
   renderSearchResults();
+  if (q.length >= 1) {
+    // Lokaler Chrome-Verlauf ist extrem schnell (<5ms) -> sofort abfragen!
+    fetchChromeHistory(q);
+  }
   clearTimeout(suggestTimer);
   if (q.length >= 1) {
-    // 60ms statt 110ms -> spürbar reaktionsschneller (§1 Kill Latency)
+    // 60ms -> spürbar reaktionsschnell (§1 Kill Latency)
     suggestTimer = setTimeout(() => fetchGoogleSuggestions(q), 60);
   }
 });
