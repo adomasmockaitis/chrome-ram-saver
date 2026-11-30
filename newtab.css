@@ -890,4 +890,12 @@ body.layout-top-left .spotlight-wrap {
   }
 }
 
+/* Schlanke Apple-Scrollbar für das Results-Overlay */
+.results-glass::-webkit-scrollbar { width: 6px; }
+.results-glass::-webkit-scrollbar-track { background: transparent; margin: 8px 0; }
+.results-glass::-webkit-scrollbar-thumb {
+  background: rgba(130, 134, 148, 0.34);
+  border-radius: 999px;
+}
+
 .hidden { display: none !important; }

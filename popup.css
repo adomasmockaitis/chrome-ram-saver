@@ -23,41 +23,58 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #000000;
-    --card: #1C1C1E;
-    --fill: rgba(120, 120, 128, 0.24);
-    --fill-hover: rgba(120, 120, 128, 0.36);
-    --sep: rgba(84, 84, 88, 0.56);
+    --bg: #121317;
+    --card: #1C1D22;
+    --fill: rgba(130, 134, 148, 0.2);
+    --fill-hover: rgba(130, 134, 148, 0.32);
+    --sep: rgba(255, 255, 255, 0.08);
     --label: #F5F5F7;
-    --secondary: rgba(235, 235, 245, 0.6);
+    --secondary: rgba(235, 235, 245, 0.62);
     --blue: #0A84FF;
     --blue-hover: #2997FF;
     --green: #30D158;
     --orange: #FF9F0A;
     --red: #FF453A;
     --purple: #BF5AF2;
-    --glass-bg: rgba(34, 34, 38, 0.78);
-    --glass-border: rgba(255, 255, 255, 0.14);
-    --glass-shadow: 0 10px 28px rgba(0, 0, 0, 0.42), inset 0 0.5px 0 rgba(255, 255, 255, 0.22);
+    --glass-bg: rgba(36, 38, 46, 0.78);
+    --glass-border: rgba(255, 255, 255, 0.13);
+    --glass-shadow: 0 10px 26px rgba(0, 0, 0, 0.36), inset 0 0.5px 0 rgba(255, 255, 255, 0.22);
   }
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
+html, body {
+  width: 392px;
+  overflow: hidden;
+  background: var(--bg);
+}
+
 body {
-  width: 376px;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", system-ui, sans-serif;
   font-optical-sizing: auto;
-  background: var(--bg);
   color: var(--label);
   font-size: 13px;
   -webkit-font-smoothing: antialiased;
+  padding: 10px;
   transition: background-color 200ms ease, color 200ms ease;
 }
 
 .popup {
   padding: 12px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
   position: relative;
+}
+
+@media (prefers-color-scheme: dark) {
+  .popup {
+    background: rgba(24, 25, 31, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+  }
 }
 
 /* Liquid Glass Floating Header */
@@ -360,10 +377,28 @@ body {
 }
 
 .tab-list {
-  max-height: 224px;
+  max-height: 204px;
   overflow-y: auto;
   background: var(--card);
   border-radius: 18px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(130, 134, 148, 0.35) transparent;
+}
+
+/* Schlanke, abgerundete Apple-Scrollbar ohne Windows-Pfeile */
+.tab-list::-webkit-scrollbar {
+  width: 6px;
+}
+.tab-list::-webkit-scrollbar-track {
+  background: transparent;
+  margin: 6px 0;
+}
+.tab-list::-webkit-scrollbar-thumb {
+  background: rgba(130, 134, 148, 0.32);
+  border-radius: 999px;
+}
+.tab-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(130, 134, 148, 0.52);
 }
 
 .tab-item {
