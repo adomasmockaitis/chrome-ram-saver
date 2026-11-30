@@ -42,7 +42,7 @@ const DEFAULT_STATS = {
 const ALARM_NAME = 'ramguard-tick';
 const ALLOW_RULE_ID = 9000;
 const BOOKMARK_FOLDER_NAME = '📦 RAM Guard Parkplatz';
-const BOOKMARK_TITLE_PREFIX = '[📦 Parkplatz] ';
+const BOOKMARK_TITLE_SUFFIX = ' [📦 Parkplatz]';
 const processingDuplicates = new Set();
 let bookmarkSyncPromise = Promise.resolve();
 
@@ -158,6 +158,33 @@ function normalizeUrl(url, ignoreHash) {
   } catch {
     return url || '';
   }
+}
+
+function formatCleanLink(url, maxLen = 54) {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^www\./, '');
+    const pathAndQuery = (u.pathname === '/' ? '' : u.pathname) + u.search;
+    const combined = host + pathAndQuery;
+    return combined.length > maxLen ? combined.slice(0, maxLen - 1) + '…' : combined;
+  } catch {
+    return String(url || '').slice(0, maxLen);
+  }
+}
+
+function highlightMatchXml(text, query) {
+  const raw = String(text || '');
+  const q = String(query || '').trim();
+  if (!q) return escapeXml(raw);
+  const idx = raw.toLowerCase().indexOf(q.toLowerCase());
+  if (idx === -1) return escapeXml(raw);
+  return (
+    escapeXml(raw.slice(0, idx)) +
+    '<match>' +
+    escapeXml(raw.slice(idx, idx + q.length)) +
+    '</match>' +
+    escapeXml(raw.slice(idx + q.length))
+  );
 }
 
 function escapeXml(str) {
@@ -377,8 +404,9 @@ function syncParkedBookmarks(settingsArg) {
       }
 
       for (const [norm, item] of desiredByNorm.entries()) {
-        const cleanTitle = (item.title || extractDomain(item.url) || item.url).replace(/^\[📦 Parkplatz\]\s*/i, '');
-        const wantedTitle = `${BOOKMARK_TITLE_PREFIX}${cleanTitle}`;
+        // Link/Domain nach vorne ohne Seitentitel -> Chrome sucht & fettet gezielt den Link statt zufälliger Titelwörter
+        const linkLabel = formatCleanLink(item.url, 56);
+        const wantedTitle = `${linkLabel}${BOOKMARK_TITLE_SUFFIX}`;
         const existing = existingByNorm.get(norm);
         if (!existing) {
           await chrome.bookmarks.create({
@@ -442,22 +470,26 @@ chrome.omnibox.onInputChanged.addListener(async (text, suggest) => {
   const q = (text || '').trim().toLowerCase();
   const { parkedTabs = [] } = await chrome.storage.local.get('parkedTabs');
 
-  const matches = parkedTabs
-    .filter((item) => {
-      if (!q) return true;
-      return (
-        (item.title || '').toLowerCase().includes(q) ||
-        (item.url || '').toLowerCase().includes(q)
-      );
-    })
-    .slice(0, 6);
+  // Primär nach Link / Domain filtern (keine zufälligen Titel-Treffer wie "Your Repositories" bei "y")
+  const urlMatches = parkedTabs.filter((item) => {
+    if (!q) return true;
+    const cleanLink = formatCleanLink(item.url, 200).toLowerCase();
+    return cleanLink.includes(q);
+  });
+
+  // Nur falls im Link nichts passt und der Suchbegriff mind. 3 Zeichen lang ist, im Titel suchen
+  const matches = (
+    urlMatches.length > 0 || q.length < 3
+      ? urlMatches
+      : parkedTabs.filter((item) => (item.title || '').toLowerCase().includes(q))
+  ).slice(0, 6);
 
   if (matches.length === 0) {
     suggest([
       {
         content: '__OPEN_PARKPLATZ__',
         description: q
-          ? `Keine geparkten Tabs für "${escapeXml(q)}" – Enter öffnet den Tab-Parkplatz`
+          ? `Keine geparkten Links für "${escapeXml(q)}" – Enter öffnet den Tab-Parkplatz`
           : 'Tab-Parkplatz ist leer – Enter öffnet die Übersicht'
       }
     ]);
@@ -466,11 +498,12 @@ chrome.omnibox.onInputChanged.addListener(async (text, suggest) => {
 
   suggest(
     matches.map((item) => {
-      const domain = extractDomain(item.url);
-      const title = (item.title || domain || item.url).slice(0, 64);
+      const linkLabel = formatCleanLink(item.url, 60);
+      const title = (item.title || '').slice(0, 42);
+      const titleSuffix = title ? ` <dim>– ${escapeXml(title)}</dim>` : '';
       return {
         content: `parked:${item.id}`,
-        description: `📦 <match>${escapeXml(title)}</match> <dim>– ${escapeXml(domain)} (aus Parkplatz holen)</dim>`
+        description: `📦 <url>${highlightMatchXml(linkLabel, q)}</url>${titleSuffix} <dim>[Parkplatz]</dim>`
       };
     })
   );
@@ -933,10 +966,20 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }
       const tokens = q.split(/\s+/).filter((t) => t.length >= 2);
       const { parkedTabs = [] } = await chrome.storage.local.get('parkedTabs');
-      const matches = parkedTabs.filter((item) => {
-        const hay = `${item.title || ''} ${item.url || ''}`.toLowerCase();
-        return tokens.every((tok) => hay.includes(tok));
+      // Primär nach Link/Domain matchen; Titel nur als Ergänzung bei längeren Begriffen (>= 3 Zeichen)
+      const urlMatches = parkedTabs.filter((item) => {
+        const cleanLink = formatCleanLink(item.url, 220).toLowerCase();
+        return tokens.every((tok) => cleanLink.includes(tok));
       });
+      const titleMatches =
+        q.length >= 3
+          ? parkedTabs.filter((item) => {
+              if (urlMatches.includes(item)) return false;
+              const title = (item.title || '').toLowerCase();
+              return tokens.every((tok) => title.includes(tok));
+            })
+          : [];
+      const matches = [...urlMatches, ...titleMatches];
       sendResponse({
         query: msg.query.trim(),
         totalMatches: matches.length,
