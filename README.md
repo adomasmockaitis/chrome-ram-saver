@@ -52,7 +52,8 @@ Nutzt Chromes schnelle, native Netzwerk-Engine (`declarativeNetRequest`):
 ## 📦 Versionen & Releases (auch ältere Versionen laden)
 
 Alle veröffentlichten Versionen (inkl. fertiger ZIP-Dateien zum direkten Entpacken) findest du unter **[Releases](https://github.com/adomasmockaitis/chrome-ram-saver/releases)**:
-- **`v1.6.0`** *(aktuell)* – **Auto-Löschen im Tab-Parkplatz** (einstellbar: 24 Std., 3 Tage, 1 Woche, 2 Wochen, 30 Tage oder Nie) inkl. Countdown *„wird in … gelöscht“* & **★ Merken**-Schutz + **1:1 Chrome-Omnibox-Flow** (inkl. *Zu Tab wechseln*, echte Lesezeichen, `🕒`-Suchverlauf, Verlauf & Live-Google direkt unter *Website* & *Tab-Parkplatz*)
+- **`v1.7.0`** *(aktuell)* – **Apple HIG Design-Audit & macOS-Feinschliff**: Neue macOS-Systemeinstellungen mit Kategorie-Sidebar (merkt sich die letzte Ansicht, `Strg+,`), 100 % WCAG-AA-geprüfte Kontraste in Light & Dark Mode (alle Badges, Links & Buttons ≥ 4.8:1), strikte Liquid-Glass-Ebenentrennung (`saturate(145%)`, ruhige Content-Karten für Schnellzugriffe), schlankeres Popover ohne Doppelrahmen, konsistente Button-Hierarchie sowie volle Tastatur-Fokusringe & ARIA-Barrierefreiheit
+- **`v1.6.6`** – Universelles A–Z Chrome-Omnibox-Ranking für alle Suchbegriffe (mit vorgeladenem 2.500-Einträge-Verlauf & Auto-Löschen im Tab-Parkplatz)
 - **`v1.5.0`** – 1:1 Chrome-Verlauf & Suchverlauf (`🕒`) im Apple-Neuer-Tab
 - **`v1.4.3`** – Apple Fluid Interfaces (Spring-Physik, 1:1 Swipe, Aurora-Logo, graues Chrome-Tab-Icon, `Tab`-Navigation, `youtube + Space` Site-Search, flüssige Höhen-Animation & schlankere Kästchen)
 - **`v1.3.2`** – Apple Liquid-Glass Neuer Tab (Oben links / Zentriert) mit Live-Google-Vorschlägen & schwebendem Glas-Overlay

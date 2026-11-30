@@ -1281,9 +1281,11 @@ function renderShortcuts() {
     name.textContent = sc.name;
 
     const del = document.createElement('button');
+    del.type = 'button';
     del.className = 'sc-del';
     del.textContent = '×';
-    del.title = 'Entfernen';
+    del.title = `${sc.name} entfernen`;
+    del.setAttribute('aria-label', `Schnellzugriff „${sc.name}“ entfernen`);
     del.onclick = async (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -1349,7 +1351,8 @@ function renderRecentParked() {
     meta.appendChild(sub);
 
     const btn = document.createElement('button');
-    btn.className = 'pill-btn primary';
+    btn.type = 'button';
+    btn.className = 'pill-btn tinted';
     btn.textContent = 'Holen';
     btn.onclick = () => openParkedTab(item, false);
 
@@ -1655,6 +1658,19 @@ $('btnSaveSc').addEventListener('click', async () => {
   renderShortcuts();
 });
 
+// Return bestätigt das Modal-Sheet, Escape schließt es (HIG buttons.md / sheets.md)
+['scName', 'scUrl'].forEach((id) => {
+  $(id).addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (!$('btnSaveSc').disabled) $('btnSaveSc').click();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      closeShortcutModal();
+    }
+  });
+});
+
 $('btnToggleLayout').addEventListener('click', async () => {
   const next = currentLayout === 'top-left' ? 'centered' : 'top-left';
   applyLayout(next);
@@ -1664,9 +1680,21 @@ $('btnToggleLayout').addEventListener('click', async () => {
   $('searchInput').focus();
 });
 
-// Falls der Nutzer irgendwo auf der Seite zu tippen beginnt, automatisch ins Suchfeld fokussieren
+// macOS/Desktop Konvention (settings.md): Strg+, / Cmd+, öffnet Einstellungen;
+// Tippen irgendwo auf der Seite fokussiert direkt das Suchfeld
 document.addEventListener('keydown', (e) => {
-  if (!$('shortcutModal').classList.contains('hidden')) return;
+  if ((e.ctrlKey || e.metaKey) && e.key === ',') {
+    e.preventDefault();
+    window.location.href = 'options.html';
+    return;
+  }
+  if (!$('shortcutModal').classList.contains('hidden')) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeShortcutModal();
+    }
+    return;
+  }
   if (document.activeElement === $('searchInput')) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key.length === 1) {

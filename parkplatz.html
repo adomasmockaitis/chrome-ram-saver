@@ -5,15 +5,16 @@
   <title>RAM Guard – Tab-Parkplatz</title>
   <link rel="stylesheet" href="styles.css">
   <style>
-    .toolbar-glass {
+    .toolbar-card {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
       align-items: center;
       padding: 10px 12px;
-      border-radius: 20px;
+      border-radius: var(--radius-card);
       background: var(--bg-card);
+      border: 0.5px solid var(--separator);
     }
     .search-wrap {
       flex: 1;
@@ -42,15 +43,16 @@
     .parked-card {
       background: var(--bg-card);
       border-radius: var(--radius-card);
+      border: 0.5px solid var(--separator);
       overflow: hidden;
     }
     .parked-item {
       display: flex;
       align-items: center;
       gap: 12px;
-      padding: 13px 16px;
+      padding: 12px 16px;
       position: relative;
-      transition: background 0.14s;
+      transition: background 140ms ease;
     }
     .parked-item + .parked-item::before {
       content: "";
@@ -76,7 +78,7 @@
     }
     .parked-title {
       font-weight: 600;
-      font-size: 14px;
+      font-size: 13.5px;
       color: var(--label);
       text-decoration: none;
       display: block;
@@ -86,7 +88,7 @@
       cursor: pointer;
     }
     .parked-title:hover {
-      color: var(--blue);
+      color: var(--blue-text);
     }
     .parked-meta {
       font-size: 12px;
@@ -96,41 +98,44 @@
       gap: 8px;
       align-items: center;
       flex-wrap: wrap;
+      font-variant-numeric: tabular-nums;
     }
     .badge-reason {
       font-size: 11px;
       font-weight: 600;
-      padding: 1px 8px;
+      padding: 2px 8px;
       border-radius: 999px;
-      background: rgba(0, 122, 255, 0.12);
-      color: var(--blue);
+      background: var(--blue-soft);
+      color: var(--blue-text);
     }
     .badge-reason.manual {
-      background: rgba(52, 199, 89, 0.14);
-      color: var(--green);
+      background: var(--green-soft);
+      color: var(--green-text);
     }
     .badge-expiry {
       font-size: 11px;
       font-weight: 600;
-      padding: 1px 8px;
+      padding: 2px 8px;
       border-radius: 999px;
       background: var(--fill-tertiary);
       color: var(--label-secondary);
+      font-variant-numeric: tabular-nums;
     }
     .badge-expiry.soon {
-      background: rgba(255, 149, 0, 0.16);
-      color: var(--orange);
+      background: var(--orange-soft);
+      color: var(--orange-text);
     }
     .badge-expiry.kept {
-      background: rgba(52, 199, 89, 0.15);
-      color: var(--green);
+      background: var(--green-soft);
+      color: var(--green-text);
     }
     .btn-keep-pin.active {
-      background: rgba(255, 149, 0, 0.18);
-      color: var(--orange);
+      background: var(--orange-soft);
+      color: var(--orange-text);
     }
     .parked-actions {
       display: flex;
+      align-items: center;
       gap: 6px;
       flex-shrink: 0;
     }
@@ -145,6 +150,20 @@
       color: var(--label);
       margin-bottom: 6px;
     }
+    .empty-state p {
+      max-width: 420px;
+      margin: 0 auto 16px;
+      font-size: 13px;
+    }
+    .empty-actions {
+      display: inline-flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    #countLabel {
+      font-variant-numeric: tabular-nums;
+    }
   </style>
 </head>
 <body>
@@ -155,30 +174,32 @@
         <img src="icons/icon128.png" alt="RAM Guard">
         <div>
           <h1>Tab-Parkplatz (<span id="countLabel">0</span>)</h1>
-          <p>0 MB RAM · Jederzeit per Klick oder via <code>p</code> in der Adressleiste abrufbar</p>
+          <p>0 MB RAM · Jederzeit abrufbar oder via <code>p</code> in der Adressleiste</p>
         </div>
       </div>
-      <a class="btn" href="options.html">Einstellungen</a>
+      <div class="nav-actions">
+        <a class="btn" href="options.html" title="Einstellungen öffnen (Strg+,)">Einstellungen</a>
+      </div>
     </header>
 
-    <div class="toolbar-glass">
+    <div class="toolbar-card">
       <div class="search-wrap">
-        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-        <input type="text" id="searchInput" placeholder="Geparkte Tabs durchsuchen…">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        <input type="text" id="searchInput" placeholder="Geparkte Tabs durchsuchen…" aria-label="Geparkte Tabs durchsuchen">
       </div>
-      <button id="btnRestoreAll" class="btn btn-primary btn-sm">Alle öffnen</button>
-      <button id="btnExport" class="btn btn-sm">Export</button>
-      <label class="btn btn-sm" style="cursor:pointer;">
+      <button id="btnRestoreAll" class="btn btn-primary btn-sm" type="button">Alle öffnen</button>
+      <button id="btnExport" class="btn btn-sm" type="button">Export</button>
+      <label class="btn btn-sm" tabindex="0" role="button" aria-label="Parkplatz aus JSON-Datei importieren">
         Import
         <input type="file" id="importFile" accept="application/json" style="display:none;">
       </label>
-      <button id="btnClearAll" class="btn btn-danger btn-sm">Leeren</button>
+      <button id="btnClearAll" class="btn btn-danger btn-sm" type="button">Leeren</button>
     </div>
 
-    <div id="parkedList" class="parked-card"></div>
+    <div id="parkedList" class="parked-card" role="list"></div>
   </div>
 
-  <div id="toast" class="toast"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="parkplatz.js"></script>
 </body>
 </html>

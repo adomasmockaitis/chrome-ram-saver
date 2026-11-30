@@ -1,6 +1,7 @@
 let currentSettings = null;
 
 const $ = (id) => document.getElementById(id);
+const PANE_STORAGE_KEY = 'ramguard_settings_pane';
 
 let toastTimer = null;
 function showToast(msg = 'Einstellungen gesichert') {
@@ -10,6 +11,58 @@ function showToast(msg = 'Einstellungen gesichert') {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
 }
+
+// ---------- macOS Settings Pane Navigation (merkt sich letzte Ansicht per HIG settings.md) ----------
+
+const sidebarTabs = Array.from(document.querySelectorAll('.sidebar-item[data-pane]'));
+const panes = Array.from(document.querySelectorAll('.settings-pane'));
+
+function activatePane(paneId, persist = true) {
+  const targetTab = sidebarTabs.find((btn) => btn.dataset.pane === paneId) || sidebarTabs[0];
+  if (!targetTab) return;
+  const id = targetTab.dataset.pane;
+
+  for (const btn of sidebarTabs) {
+    const isActive = btn.dataset.pane === id;
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-selected', String(isActive));
+  }
+  for (const pane of panes) {
+    pane.classList.toggle('active', pane.id === `pane-${id}`);
+  }
+  if (persist) {
+    try { localStorage.setItem(PANE_STORAGE_KEY, id); } catch (_) {}
+  }
+}
+
+sidebarTabs.forEach((btn, idx) => {
+  btn.addEventListener('click', () => activatePane(btn.dataset.pane));
+  btn.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      const next = sidebarTabs[(idx + 1) % sidebarTabs.length];
+      activatePane(next.dataset.pane);
+      next.focus();
+    } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      const prev = sidebarTabs[(idx - 1 + sidebarTabs.length) % sidebarTabs.length];
+      activatePane(prev.dataset.pane);
+      prev.focus();
+    }
+  });
+});
+
+try {
+  const hashPane = window.location.hash.replace(/^#/, '');
+  const savedPane = localStorage.getItem(PANE_STORAGE_KEY);
+  if (hashPane && sidebarTabs.some((b) => b.dataset.pane === hashPane)) {
+    activatePane(hashPane, true);
+  } else if (savedPane) {
+    activatePane(savedPane, false);
+  }
+} catch (_) {}
+
+// ---------- Settings Form Logic ----------
 
 function cleanDomain(input) {
   let d = (input || '').trim().toLowerCase();
@@ -39,8 +92,10 @@ function renderWhitelist() {
     chip.textContent = domain;
 
     const btn = document.createElement('button');
+    btn.type = 'button';
     btn.textContent = '×';
     btn.title = `${domain} entfernen`;
+    btn.setAttribute('aria-label', `${domain} von der Whitelist entfernen`);
     btn.onclick = async () => {
       currentSettings.whitelist = currentSettings.whitelist.filter((d) => d !== domain);
       renderWhitelist();
@@ -90,7 +145,7 @@ function populateForm(s) {
   renderWhitelist();
 }
 
-async function saveAll(toastText = 'Einstellungen gesichert') {
+async function saveAll(toastText = 'Gesichert') {
   const freezeMin = Math.max(1, Number($('freezeAfterMinutes').value) || 5);
   const parkMin = Math.max(2, Number($('parkAfterMinutes').value) || 30);
   const pinnedFreezeMin = Math.max(1, Number($('pinnedFreezeMinutes').value) || 30);
@@ -201,9 +256,6 @@ $('quickAddBtns').addEventListener('click', (e) => {
   const domain = e.target?.dataset?.domain;
   if (domain) addWhitelistDomain(domain);
 });
-
-$('btnSave').addEventListener('click', () => saveAll());
-$('btnSaveTop').addEventListener('click', () => saveAll());
 
 document.querySelectorAll('input[type="checkbox"], input[type="number"], select').forEach((el) => {
   if (el.id === 'pinnedMode') return;

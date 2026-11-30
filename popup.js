@@ -1,7 +1,7 @@
 let currentData = null;
 
-const SNOWFLAKE_SVG = '<svg viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93L4.93 19.07"/></svg>';
-const ARCHIVE_SVG = '<svg viewBox="0 0 24 24"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>';
+const SNOWFLAKE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93L4.93 19.07"/></svg>';
+const ARCHIVE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>';
 
 function formatMB(mb) {
   if (!mb || mb <= 0) return '0 MB';
@@ -26,6 +26,7 @@ function renderDashboard(data) {
   document.getElementById('statFrozen').textContent = frozenCount;
   document.getElementById('statSaved').textContent = formatMB(stats.estimatedSavedMB);
   document.getElementById('parkedCountBadge').textContent = parkedCount;
+  document.getElementById('btnParkplatz').setAttribute('aria-label', `Tab-Parkplatz öffnen (${parkedCount} geparkte Tabs)`);
   document.getElementById('dupStat').textContent = `${stats.totalDuplicatesClosed} Duplikate`;
 
   const domainEl = document.getElementById('currentDomain');
@@ -37,12 +38,14 @@ function renderDashboard(data) {
     wlBtn.disabled = false;
     if (activeTab.whitelisted) {
       statusEl.textContent = 'Auf Whitelist geschützt';
-      wlBtn.textContent = 'Geschützt';
+      wlBtn.textContent = '✓ Geschützt';
       wlBtn.classList.add('active');
+      wlBtn.setAttribute('aria-pressed', 'true');
     } else {
       statusEl.textContent = 'Automatisch verwaltet';
       wlBtn.textContent = '+ Whitelist';
       wlBtn.classList.remove('active');
+      wlBtn.setAttribute('aria-pressed', 'false');
     }
   } else {
     domainEl.textContent = 'Systemseite';
@@ -50,6 +53,7 @@ function renderDashboard(data) {
     wlBtn.textContent = 'System';
     wlBtn.disabled = true;
     wlBtn.classList.remove('active');
+    wlBtn.setAttribute('aria-pressed', 'false');
   }
 
   const ultraToggle = document.getElementById('toggleUltra');
@@ -82,9 +86,11 @@ function renderDashboard(data) {
 
     const item = document.createElement('div');
     item.className = `tab-item${isHeavy ? ' heavy' : ''}${tab.discarded ? ' frozen' : ''}`;
+    item.setAttribute('role', 'listitem');
 
     const fav = document.createElement('img');
     fav.className = 'tab-fav';
+    fav.alt = '';
     fav.src = tab.favIconUrl || 'icons/icon16.png';
     fav.onerror = () => { fav.src = 'icons/icon16.png'; };
 
@@ -104,7 +110,8 @@ function renderDashboard(data) {
     } else if (tab.estimatedMB > 0) {
       const cls = isHeavy ? 'ram-high' : (tab.estimatedMB >= 130 ? 'ram-med' : 'ram-low');
       const heapStr = tab.jsHeapMB > 0 ? ` · JS ${tab.jsHeapMB} MB` : '';
-      badges.appendChild(makeTag(`~${tab.estimatedMB} MB${heapStr}`, cls));
+      const prefix = isHeavy ? '⚠ ' : '';
+      badges.appendChild(makeTag(`${prefix}~${tab.estimatedMB} MB${heapStr}`, cls));
     } else {
       badges.appendChild(makeTag('Aktiv', ''));
     }
@@ -122,9 +129,11 @@ function renderDashboard(data) {
 
     if (!tab.active && !tab.discarded) {
       const freezeBtn = document.createElement('button');
+      freezeBtn.type = 'button';
       freezeBtn.className = 'mini-btn';
       freezeBtn.innerHTML = SNOWFLAKE_SVG;
       freezeBtn.title = 'Diesen Tab einfrieren';
+      freezeBtn.setAttribute('aria-label', `Tab „${tab.title}“ einfrieren`);
       freezeBtn.onclick = async () => {
         await chrome.runtime.sendMessage({ type: 'FREEZE_TAB', tabId: tab.id, estimatedMB: tab.estimatedMB });
         showStatus('Tab eingefroren');
@@ -135,9 +144,11 @@ function renderDashboard(data) {
 
     if (!tab.active) {
       const parkBtn = document.createElement('button');
+      parkBtn.type = 'button';
       parkBtn.className = 'mini-btn';
       parkBtn.innerHTML = ARCHIVE_SVG;
       parkBtn.title = 'Diesen Tab in den Parkplatz verschieben';
+      parkBtn.setAttribute('aria-label', `Tab „${tab.title}“ parken`);
       parkBtn.onclick = async () => {
         await chrome.runtime.sendMessage({ type: 'PARK_TAB', tabId: tab.id, estimatedMB: tab.estimatedMB });
         showStatus('Tab geparkt (0 RAM)');

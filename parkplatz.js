@@ -33,6 +33,7 @@ function showToast(msg, onUndo = null) {
 
   if (typeof onUndo === 'function') {
     const btn = document.createElement('button');
+    btn.type = 'button';
     btn.className = 'toast-undo';
     btn.textContent = 'Rückgängig';
     btn.onclick = async () => {
@@ -100,21 +101,47 @@ function render() {
   listEl.innerHTML = '';
 
   if (filtered.length === 0) {
-    listEl.innerHTML = `
-      <div class="empty-state">
-        <h3>${parkedTabs.length === 0 ? 'Dein Tab-Parkplatz ist leer' : 'Keine Treffer für deine Suche'}</h3>
-        <p>Lange inaktive Tabs landen hier automatisch (Stufe 2) – oder per Klick auf „Alle parken“ im Popup.</p>
-      </div>
+    const isEmpty = parkedTabs.length === 0;
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.innerHTML = `
+      <h3>${isEmpty ? 'Tab-Parkplatz ist leer' : 'Keine Treffer für diese Suche'}</h3>
+      <p>${isEmpty
+        ? 'Lange inaktive Tabs landen hier automatisch (Stufe 2) – oder per Klick auf „Alle parken“ im Popup.'
+        : 'Prüfe den Suchbegriff oder setze den Filter zurück, um alle geparkten Tabs anzuzeigen.'}</p>
+      <div class="empty-actions"></div>
     `;
+    const actionsWrap = empty.querySelector('.empty-actions');
+    if (isEmpty) {
+      const optLink = document.createElement('a');
+      optLink.className = 'btn btn-tinted btn-sm';
+      optLink.href = 'options.html';
+      optLink.textContent = 'Park-Timer konfigurieren';
+      actionsWrap.appendChild(optLink);
+    } else {
+      const clearBtn = document.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = 'btn btn-tinted btn-sm';
+      clearBtn.textContent = 'Suche zurücksetzen';
+      clearBtn.onclick = () => {
+        $('searchInput').value = '';
+        render();
+        $('searchInput').focus();
+      };
+      actionsWrap.appendChild(clearBtn);
+    }
+    listEl.appendChild(empty);
     return;
   }
 
   for (const item of filtered) {
     const row = document.createElement('div');
     row.className = 'parked-item';
+    row.setAttribute('role', 'listitem');
 
     const fav = document.createElement('img');
     fav.src = item.favIconUrl || 'icons/icon16.png';
+    fav.alt = '';
     fav.onerror = () => { fav.src = 'icons/icon16.png'; };
 
     const info = document.createElement('div');
@@ -122,6 +149,7 @@ function render() {
 
     const title = document.createElement('a');
     title.className = 'parked-title';
+    title.href = item.url;
     title.textContent = item.title || item.url;
     title.title = item.url;
     title.onclick = (e) => {
@@ -161,8 +189,10 @@ function render() {
     actions.className = 'parked-actions';
 
     const btnStar = document.createElement('button');
+    btnStar.type = 'button';
     btnStar.className = `btn btn-sm btn-keep-pin${item.keepForever ? ' active' : ''}`;
     btnStar.textContent = item.keepForever ? '★ Gemerkt' : '☆ Merken';
+    btnStar.setAttribute('aria-pressed', String(!!item.keepForever));
     btnStar.title = item.keepForever
       ? 'Automatische Löschung wieder aktivieren'
       : 'Merken – wird niemals automatisch gelöscht';
@@ -174,21 +204,26 @@ function render() {
       showToast(!item.keepForever ? 'Gemerkt – wird nicht automatisch gelöscht' : 'Merk-Schutz entfernt');
     };
 
+    // HIG buttons.md: Subtle tinted row action (elevates to solid accent on hover) so only 1 prominent button leads the page
     const btnOpen = document.createElement('button');
-    btnOpen.className = 'btn btn-primary btn-sm';
+    btnOpen.type = 'button';
+    btnOpen.className = 'btn btn-tinted btn-sm';
     btnOpen.textContent = 'Öffnen';
     btnOpen.onclick = () => restoreItem(item, true);
 
     const btnKeep = document.createElement('button');
+    btnKeep.type = 'button';
     btnKeep.className = 'btn btn-sm';
     btnKeep.textContent = 'Behalten';
     btnKeep.title = 'Öffnen, aber im Parkplatz behalten';
     btnKeep.onclick = () => restoreItem(item, false);
 
     const btnDel = document.createElement('button');
-    btnDel.className = 'btn btn-danger btn-sm';
+    btnDel.type = 'button';
+    btnDel.className = 'btn btn-danger btn-sm btn-icon';
     btnDel.textContent = '✕';
     btnDel.title = 'Aus Parkplatz löschen';
+    btnDel.setAttribute('aria-label', `${item.title || item.url} aus Parkplatz löschen`);
     btnDel.onclick = async () => {
       const snapshot = [...parkedTabs];
       await saveParked(parkedTabs.filter((x) => x.id !== item.id));
@@ -211,6 +246,25 @@ function render() {
 }
 
 $('searchInput').addEventListener('input', render);
+
+// macOS / Desktop Konvention (settings.md): Strg+, / Cmd+, öffnet Einstellungen
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === ',') {
+    e.preventDefault();
+    window.location.href = 'options.html';
+  }
+});
+
+// Tastatur-Aktivierung für Import-Label
+const importLabel = $('importFile')?.closest('label');
+if (importLabel) {
+  importLabel.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      $('importFile').click();
+    }
+  });
+}
 
 $('btnRestoreAll').addEventListener('click', async () => {
   if (parkedTabs.length === 0) return;
@@ -260,7 +314,8 @@ $('importFile').addEventListener('change', async (e) => {
         url: x.url,
         favIconUrl: x.favIconUrl || '',
         parkedAt: x.parkedAt || Date.now(),
-        reason: x.reason || 'manual'
+        reason: x.reason || 'manual',
+        keepForever: !!x.keepForever
       })),
       ...parkedTabs
     ];
