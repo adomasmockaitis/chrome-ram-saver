@@ -352,9 +352,19 @@ async function getOtherBookmarksParentId() {
   return other?.id || '1';
 }
 
-async function findParkplatzBookmarkFolder() {
-  const results = await chrome.bookmarks.search({ title: BOOKMARK_FOLDER_NAME });
-  return results.find((node) => !node.url) || null;
+async function findAllParkplatzFolders() {
+  const tree = await chrome.bookmarks.getTree();
+  const found = [];
+  const walk = (nodes) => {
+    for (const node of nodes || []) {
+      if (!node.url && (node.title === BOOKMARK_FOLDER_NAME || node.title === 'RAM Guard Parkplatz')) {
+        found.push(node);
+      }
+      if (node.children) walk(node.children);
+    }
+  };
+  walk(tree);
+  return found;
 }
 
 function syncParkedBookmarks(settingsArg) {
@@ -362,17 +372,23 @@ function syncParkedBookmarks(settingsArg) {
     .then(async () => {
       if (!chrome.bookmarks) return;
       const settings = settingsArg || (await getSettings());
-      const existingFolder = await findParkplatzBookmarkFolder();
+      const allFolders = await findAllParkplatzFolders();
 
       if (!settings.syncParkedToBookmarks) {
-        if (existingFolder) {
-          await chrome.bookmarks.removeTree(existingFolder.id).catch(() => {});
+        for (const f of allFolders) {
+          await chrome.bookmarks.removeTree(f.id).catch(() => {});
         }
         return;
       }
 
+      // Eventuelle doppelte Parkplatz-Ordner sauber entfernen
+      const primaryFolder = allFolders[0] || null;
+      for (let i = 1; i < allFolders.length; i++) {
+        await chrome.bookmarks.removeTree(allFolders[i].id).catch(() => {});
+      }
+
       const { parkedTabs = [] } = await chrome.storage.local.get('parkedTabs');
-      let folderId = existingFolder?.id;
+      let folderId = primaryFolder?.id;
 
       if (!folderId) {
         if (parkedTabs.length === 0) return;
@@ -396,7 +412,13 @@ function syncParkedBookmarks(settingsArg) {
       for (const child of children) {
         if (!child.url) continue;
         const norm = normalizeUrl(child.url, true);
-        if (!desiredByNorm.has(norm) || existingByNorm.has(norm)) {
+        const desiredItem = desiredByNorm.get(norm);
+        const wantedTitle = desiredItem
+          ? `${formatCleanLink(desiredItem.url, 56)}${BOOKMARK_TITLE_SUFFIX}`
+          : null;
+
+        // Löschen wenn nicht mehr geparkt, doppelt ODER alter Titel (erzwingt frischen Chrome-Adressleisten-Index!)
+        if (!desiredItem || existingByNorm.has(norm) || child.title !== wantedTitle) {
           await chrome.bookmarks.remove(child.id).catch(() => {});
         } else {
           existingByNorm.set(norm, child);
@@ -404,19 +426,14 @@ function syncParkedBookmarks(settingsArg) {
       }
 
       for (const [norm, item] of desiredByNorm.entries()) {
-        // Link/Domain nach vorne ohne Seitentitel -> Chrome sucht & fettet gezielt den Link statt zufälliger Titelwörter
+        if (existingByNorm.has(norm)) continue;
         const linkLabel = formatCleanLink(item.url, 56);
         const wantedTitle = `${linkLabel}${BOOKMARK_TITLE_SUFFIX}`;
-        const existing = existingByNorm.get(norm);
-        if (!existing) {
-          await chrome.bookmarks.create({
-            parentId: folderId,
-            title: wantedTitle,
-            url: item.url
-          }).catch(() => {});
-        } else if (existing.title !== wantedTitle) {
-          await chrome.bookmarks.update(existing.id, { title: wantedTitle }).catch(() => {});
-        }
+        await chrome.bookmarks.create({
+          parentId: folderId,
+          title: wantedTitle,
+          url: item.url
+        }).catch(() => {});
       }
     })
     .catch((err) => console.warn('RAM Guard bookmark sync error:', err));
@@ -1033,6 +1050,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
     if (msg.type === 'GET_DASHBOARD_DATA') {
       const settings = await getSettings();
+      syncParkedBookmarks(settings);
       const stats = await getStats();
       const { parkedTabs = [] } = await chrome.storage.local.get('parkedTabs');
       const { tabActivity, formDirtyTabs, tabMemoryCache } = await getSessionState();
