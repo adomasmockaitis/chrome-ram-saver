@@ -517,15 +517,54 @@ body.layout-top-left .spotlight-wrap {
 .res-text {
   flex: 1;
   min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  overflow: hidden;
 }
 
 .res-primary {
   font-size: 13px;
-  font-weight: 600;
-  line-height: 1.25;
+  font-weight: 500;
+  line-height: 1.3;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  flex-shrink: 1;
+}
+
+.res-primary b,
+.res-link b {
+  font-weight: 700;
+  color: var(--label);
+}
+
+.res-sep {
+  color: var(--secondary);
+  font-size: 12px;
+  flex-shrink: 0;
+  opacity: 0.65;
+}
+
+.res-link {
+  font-size: 12px;
+  color: var(--blue);
+  opacity: 0.9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 2;
+  min-width: 0;
+}
+
+.res-meta-dim {
+  font-size: 11.5px;
+  color: var(--secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 2;
+  min-width: 0;
 }
 
 .res-secondary {

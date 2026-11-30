@@ -39,6 +39,8 @@ let switchPillFocused = false;
 let typedQuery = '';
 let googleSuggestions = [];
 let googleSuggestQuery = '';
+let preloadedHistory = []; // Sofort-Cache der letzten 600 Verlaufseinträge für 0ms-Ranking!
+let preloadedBookmarks = [];
 let historyPages = [];
 let historySearches = [];
 let bookmarkMatches = [];
@@ -265,88 +267,163 @@ function extractSearchQueryFromUrl(url) {
   return '';
 }
 
-async function fetchChromeHistory(query) {
-  if (!chrome.history) return;
+// Chrome-ähnliche Scoring-Funktion (Domain-Präfix, getippte URLs, Besuchshäufigkeit, Aktualität)
+function scoreHistoryItem(item, queryLower) {
+  const now = Date.now();
+  const ageHours = Math.max(0.1, (now - (item.lastVisitTime || 0)) / 3600000);
+  const recencyBonus = ageHours < 24 ? 40 : ageHours < 168 ? 20 : ageHours < 720 ? 8 : 0;
+
+  let score = (item.typedCount || 0) * 35 + Math.min(item.visitCount || 1, 80) * 3 + recencyBonus;
+  try {
+    const u = new URL(item.url);
+    const host = u.hostname.replace(/^www\./, '').toLowerCase();
+    if (host.startsWith(queryLower)) score += 120;
+    else if (host.includes(queryLower)) score += 45;
+    // Hauptdomain (z. B. youtube.com/) gegenüber Unterseiten leicht bevorzugen
+    if (u.pathname === '/' && !u.search) score += 30;
+  } catch (_) {}
+
+  const titleLower = (item.title || '').toLowerCase();
+  if (titleLower.startsWith(queryLower)) score += 35;
+  return score;
+}
+
+function rankHistorySnapshot(items, query) {
+  const qLower = query.trim().toLowerCase();
+  if (!qLower) return { searches: [], pages: [] };
+  const tokens = qLower.split(/\s+/).filter(Boolean);
+  const seenSearches = new Set();
+  const seenUrls = new Set();
+  const searches = [];
+  const scoredPages = [];
+
+  for (const item of items) {
+    if (!item.url || item.url.startsWith('chrome://') || item.url.startsWith('chrome-extension://')) continue;
+
+    const pastSearch = extractSearchQueryFromUrl(item.url);
+    if (pastSearch) {
+      const key = pastSearch.toLowerCase();
+      // Frühere Suche matchen (wie Chrome: startet mit oder Wort startet mit Eingabe)
+      const wordMatch = tokens.every((t) => key.startsWith(t) || key.includes(' ' + t) || (t.length >= 2 && key.includes(t)));
+      if (wordMatch && !seenSearches.has(key)) {
+        seenSearches.add(key);
+        searches.push({
+          term: pastSearch,
+          score: (item.visitCount || 1) * 5 + (item.lastVisitTime || 0) / 1e11
+        });
+      }
+      continue;
+    }
+
+    const searchable = getSearchableUrlText(item.url);
+    const titleLower = (item.title || '').toLowerCase();
+    // Bei 1 Buchstaben: Domain, Pfad-Segment oder Wortanfang im Titel muss matchen (exakt wie Chrome!)
+    let matched = false;
+    if (tokens.length === 1 && tokens[0].length === 1) {
+      const ch = tokens[0];
+      const hostMatch = searchable.startsWith(ch) || searchable.includes('.' + ch) || searchable.includes('/' + ch);
+      const titleWordMatch = titleLower.startsWith(ch) || titleLower.includes(' ' + ch) || titleLower.includes('-' + ch);
+      matched = hostMatch || titleWordMatch;
+    } else {
+      const urlHit = tokens.every((t) => searchable.includes(t));
+      const titleHit = tokens.every((t) => titleLower.includes(t));
+      matched = urlHit || titleHit;
+    }
+    if (!matched) continue;
+
+    const norm = item.url.split('#')[0];
+    if (seenUrls.has(norm)) continue;
+    seenUrls.add(norm);
+    scoredPages.push({ item, score: scoreHistoryItem(item, qLower) });
+  }
+
+  searches.sort((a, b) => b.score - a.score);
+  scoredPages.sort((a, b) => b.score - a.score);
+
+  return {
+    searches: searches.slice(0, 4).map((s) => s.term),
+    pages: scoredPages.slice(0, 10).map((p) => p.item)
+  };
+}
+
+function queryLocalCacheInstant(query) {
   const q = query.trim();
   if (!q) {
     historyPages = [];
     historySearches = [];
-    historyQuery = '';
+    bookmarkMatches = [];
     return;
   }
+  const ranked = rankHistorySnapshot(preloadedHistory, q);
+  historySearches = ranked.searches;
+  historyPages = ranked.pages;
+  historyQuery = q;
+
+  const qLower = q.toLowerCase();
+  const tokens = qLower.split(/\s+/).filter(Boolean);
+  bookmarkMatches = preloadedBookmarks
+    .filter((b) => {
+      const hay = `${getSearchableUrlText(b.url)} ${(b.title || '').toLowerCase()}`;
+      return tokens.every((t) => hay.includes(t));
+    })
+    .slice(0, 4);
+}
+
+async function preloadChromeData() {
+  if (chrome.history) {
+    try {
+      preloadedHistory = await chrome.history.search({
+        text: '',
+        maxResults: 600,
+        startTime: Date.now() - 90 * 24 * 3600 * 1000
+      });
+    } catch (_) {
+      preloadedHistory = [];
+    }
+  }
+  if (chrome.bookmarks) {
+    try {
+      const tree = await chrome.bookmarks.getTree();
+      const flat = [];
+      const walk = (nodes, inParkFolder = false) => {
+        for (const n of nodes || []) {
+          const isPark = !n.url && (n.title === '📦 RAM Guard Parkplatz' || n.title === 'RAM Guard Parkplatz');
+          if (n.url && !inParkFolder && !n.url.startsWith('chrome://') && !(n.title || '').includes('[📦 Parkplatz]')) {
+            flat.push(n);
+          }
+          if (n.children) walk(n.children, inParkFolder || isPark);
+        }
+      };
+      walk(tree, false);
+      preloadedBookmarks = flat;
+    } catch (_) {
+      preloadedBookmarks = [];
+    }
+  }
+}
+
+async function fetchChromeHistory(query) {
+  if (!chrome.history) return;
+  const q = query.trim();
+  if (!q) return;
 
   try {
     const items = await chrome.history.search({
       text: q,
-      maxResults: 45,
+      maxResults: 300,
       startTime: 0
     });
     if (typedQuery.trim() !== q) return;
 
-    const qLower = q.toLowerCase();
-    const tokens = qLower.split(/\s+/).filter(Boolean);
-    const seenSearches = new Set();
-    const seenUrls = new Set();
-    const searches = [];
-    const pages = [];
-
-    // Nach Besuchshäufigkeit + Aktualität gewichten (ähnlich Chromes Adressleiste)
-    const sorted = [...items].sort((a, b) => {
-      const scoreA = (a.visitCount || 1) * 2 + (a.typedCount || 0) * 8;
-      const scoreB = (b.visitCount || 1) * 2 + (b.typedCount || 0) * 8;
-      if (scoreB !== scoreA) return scoreB - scoreA;
-      return (b.lastVisitTime || 0) - (a.lastVisitTime || 0);
-    });
-
-    for (const item of sorted) {
-      if (!item.url || item.url.startsWith('chrome://') || item.url.startsWith('chrome-extension://')) continue;
-
-      const pastSearch = extractSearchQueryFromUrl(item.url);
-      if (pastSearch) {
-        const key = pastSearch.toLowerCase();
-        if (tokens.every((t) => key.includes(t)) && !seenSearches.has(key)) {
-          seenSearches.add(key);
-          searches.push(pastSearch);
-        }
-        continue;
-      }
-
-      // Zufällige Tracking-Codes ignorieren (sauberes Matching auf Domain/Pfad + Titel bei >= 3 Zeichen)
-      const searchable = getSearchableUrlText(item.url);
-      const titleLower = (item.title || '').toLowerCase();
-      const urlHit = tokens.every((t) => searchable.includes(t));
-      const titleHit = qLower.length >= 3 && tokens.every((t) => titleLower.includes(t));
-      if (!urlHit && !titleHit) continue;
-
-      const norm = item.url.split('#')[0];
-      if (seenUrls.has(norm)) continue;
-      seenUrls.add(norm);
-      pages.push(item);
+    // Mit Preload-Cache zusammenführen für maximale Abdeckung & Chrome-gleiche Sortierung
+    const combinedMap = new Map();
+    for (const it of [...preloadedHistory, ...items]) {
+      if (it.url && !combinedMap.has(it.url)) combinedMap.set(it.url, it);
     }
-
-    historySearches = searches.slice(0, 3);
-    historyPages = pages.slice(0, 6);
+    const ranked = rankHistorySnapshot([...combinedMap.values()], q);
+    historySearches = ranked.searches;
+    historyPages = ranked.pages;
     historyQuery = q;
-
-    // Zusätzlich echte Chrome-Lesezeichen durchsuchen (ohne unseren eigenen Parkplatz-Ordner)
-    if (chrome.bookmarks) {
-      try {
-        const bms = await chrome.bookmarks.search(q);
-        const filteredBms = bms
-          .filter(
-            (b) =>
-              b.url &&
-              !b.url.startsWith('chrome://') &&
-              !b.url.startsWith('chrome-extension://') &&
-              !(b.title || '').includes('[📦 Parkplatz]')
-          )
-          .slice(0, 4);
-        if (typedQuery.trim() === q) {
-          bookmarkMatches = filteredBms;
-        }
-      } catch (_) {}
-    }
-
     renderSearchResults(false);
   } catch (_) {}
 }
@@ -429,46 +506,52 @@ function resolvePrimarySite(query) {
 
   // 1) Direkte Domain-Eingabe (z. B. "tu-darmstadt.de" oder "https://...")
   if (/^https?:\/\//i.test(q)) {
-    return { label: formatCleanLink(q), url: q, sub: 'Website direkt öffnen' };
+    return { label: formatCleanLink(q), name: formatCleanLink(q), url: q };
   }
   if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/.*)?$/i.test(q)) {
-    return { label: q, url: `https://${q}`, sub: 'Website direkt öffnen' };
+    return { label: q, name: q, url: `https://${q}` };
   }
 
-  // 2) Passender Shortcut des Nutzers
+  // 2) Meistbesuchte Domain aus dem eigenen Chrome-Verlauf gewinnt #1 (exakt wie Chrome!)
+  const domainScores = new Map();
+  for (const h of historyPages) {
+    try {
+      const u = new URL(h.url);
+      const host = u.hostname.replace(/^www\./, '').toLowerCase();
+      if (!host.startsWith(q)) continue;
+      const prev = domainScores.get(host) || { host, origin: `${u.protocol}//${u.hostname}`, score: 0, title: '' };
+      prev.score += (h.typedCount || 0) * 40 + (h.visitCount || 1) * 3;
+      if (u.pathname === '/' && h.title) prev.title = h.title;
+      domainScores.set(host, prev);
+    } catch (_) {}
+  }
+  if (domainScores.size > 0) {
+    const best = [...domainScores.values()].sort((a, b) => b.score - a.score)[0];
+    const knownMeta = KNOWN_SITES.find((s) => s.host === best.host);
+    return {
+      label: best.host,
+      name: knownMeta?.name || best.title || best.host,
+      url: knownMeta?.url || best.origin
+    };
+  }
+
+  // 3) Passender Shortcut des Nutzers
   const scMatch = shortcuts.find(
     (s) => s.name.toLowerCase().startsWith(q) || formatCleanLink(s.url).toLowerCase().startsWith(q)
   );
   if (scMatch) {
-    return { label: formatCleanLink(scMatch.url), url: scMatch.url, sub: `${scMatch.name} · Standard-Website` };
+    return { label: formatCleanLink(scMatch.url), name: scMatch.name, url: scMatch.url };
   }
 
-  // 3) Bekannte Website (z. B. "y" / "you" -> youtube.com, "git" -> github.com)
+  // 4) Bekannte Standard-Website (z. B. "y" / "you" -> youtube.com, "git" -> github.com)
   const known = KNOWN_SITES.find(
     (s) => s.host.startsWith(q) || s.name.toLowerCase().startsWith(q)
   );
   if (known) {
-    return { label: known.host, url: known.url, sub: `${known.name} · Standard-Website` };
+    return { label: known.host, name: known.name, url: known.url };
   }
 
-  // 4) Häufig besuchte Domain aus deinem eigenen Chrome-Verlauf (z. B. moodle.tu-darmstadt.de, ebay.de)
-  const histHostMatch = historyPages.find((h) => {
-    try {
-      const host = new URL(h.url).hostname.replace(/^www\./, '').toLowerCase();
-      return host.startsWith(q);
-    } catch {
-      return false;
-    }
-  });
-  if (histHostMatch) {
-    try {
-      const u = new URL(histHostMatch.url);
-      const host = u.hostname.replace(/^www\./, '');
-      return { label: host, url: `${u.protocol}//${u.hostname}`, sub: 'Standard-Website (Verlauf)' };
-    } catch (_) {}
-  }
-
-  // 5) Basisdomain eines geparkten Tabs (z. B. Nutzer tippt "kaufl" und hat kaufland.de geparkt)
+  // 5) Basisdomain eines geparkten Tabs
   const parkedHostMatch = parkedTabs.find((p) => {
     try {
       const h = new URL(p.url).hostname.replace(/^www\./, '').toLowerCase();
@@ -481,11 +564,34 @@ function resolvePrimarySite(query) {
     try {
       const u = new URL(parkedHostMatch.url);
       const host = u.hostname.replace(/^www\./, '');
-      return { label: host, url: `${u.protocol}//${u.hostname}`, sub: 'Standard-Website öffnen' };
+      return { label: host, name: host, url: `${u.protocol}//${u.hostname}` };
     } catch (_) {}
   }
 
   return null;
+}
+
+// Sicheres Fett-Markieren der getippten Buchstaben (exakt wie Chrome: "YouTube - youtube.com")
+function appendHighlighted(container, text, query) {
+  const raw = String(text || '');
+  const tokens = String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!raw || tokens.length === 0) {
+    container.textContent = raw;
+    return;
+  }
+  const escaped = tokens.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const re = new RegExp(`(${escaped.join('|')})`, 'gi');
+  const parts = raw.split(re);
+  for (let i = 0; i < parts.length; i++) {
+    if (!parts[i]) continue;
+    if (i % 2 === 1) {
+      const b = document.createElement('b');
+      b.textContent = parts[i];
+      container.appendChild(b);
+    } else {
+      container.appendChild(document.createTextNode(parts[i]));
+    }
+  }
 }
 
 // Bereinigte Such-URL ohne zufällige Tracking-Parameter (z. B. sca_esv, ved, ei)
@@ -515,8 +621,15 @@ function findMatchingParked(query) {
   const limit = q.length <= 2 ? 3 : q.length <= 4 ? 5 : 8;
 
   // Primär sauberen Link/Domain matchen (ignoriert Tracking-Hashes wie sca_esv)
+  // Bei 1 Buchstaben nur Wort-/Domain-Anfänge matchen (wie Chrome: "y" trifft "youtube", nicht "vinyl")
+  const singleBoundaryRe =
+    tokens.length === 1 && tokens[0].length === 1
+      ? new RegExp(`(^|[./\\-_\\s+])${tokens[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i')
+      : null;
+
   const urlMatches = parkedTabs.filter((item) => {
     const searchable = getSearchableUrlText(item.url);
+    if (singleBoundaryRe) return singleBoundaryRe.test(searchable);
     return tokens.every((t) => searchable.includes(t));
   });
 
@@ -778,16 +891,29 @@ function renderSearchResults(allowAutocomplete = false) {
       const textWrap = document.createElement('div');
       textWrap.className = 'res-text';
 
-      const prim = document.createElement('div');
+      const prim = document.createElement('span');
       prim.className = 'res-primary';
-      prim.textContent = item.primary;
+      appendHighlighted(prim, item.primary, q);
       textWrap.appendChild(prim);
 
-      if (item.secondary) {
-        const sec = document.createElement('div');
-        sec.className = 'res-secondary';
-        sec.textContent = item.secondary;
-        textWrap.appendChild(sec);
+      if (item.inlineLink) {
+        const sep = document.createElement('span');
+        sep.className = 'res-sep';
+        sep.textContent = '–';
+        const linkEl = document.createElement('span');
+        linkEl.className = 'res-link';
+        appendHighlighted(linkEl, item.inlineLink, q);
+        textWrap.appendChild(sep);
+        textWrap.appendChild(linkEl);
+      } else if (item.inlineMeta) {
+        const sep = document.createElement('span');
+        sep.className = 'res-sep';
+        sep.textContent = '–';
+        const metaEl = document.createElement('span');
+        metaEl.className = 'res-meta-dim';
+        metaEl.textContent = item.inlineMeta;
+        textWrap.appendChild(sep);
+        textWrap.appendChild(metaEl);
       }
 
       row.appendChild(iconBox);
@@ -807,7 +933,7 @@ function renderSearchResults(allowAutocomplete = false) {
           switchToExistingTab(item.switchTab.id, item.switchTab.windowId);
         });
         row.appendChild(swBtn);
-      } else {
+      } else if (item.badge) {
         const badge = document.createElement('span');
         badge.className = `res-badge${isPark ? ' park' : ''}`;
         badge.textContent = item.badge;
@@ -827,32 +953,34 @@ function renderSearchResults(allowAutocomplete = false) {
     resultsItemsEl.appendChild(group);
   };
 
-  // 1) Standard-Website: Enter öffnet normal hier (zweiter Tab); Tab/Klick auf Button wechselt zum offenen Tab!
+  // 1) Standard-Website (einzeilig wie Chrome: "YouTube – youtube.com [Zu diesem Tab wechseln]")
   if (primarySite) {
     const existingOpen = findOpenTabForUrl(primarySite.url);
     buildGroup('Website', false, [
       {
         kind: 'site',
-        primary: primarySite.label,
-        secondary: primarySite.sub,
+        compact: true,
+        primary: primarySite.name || primarySite.label,
+        inlineLink: primarySite.name !== primarySite.label ? primarySite.label : '',
         url: primarySite.url,
         iconImg: existingOpen?.favIconUrl || getFavicon(primarySite.url),
-        badge: 'Öffnen',
+        badge: existingOpen ? '' : 'Öffnen',
         switchTab: existingOpen ? { id: existingOpen.id, windowId: existingOpen.windowId } : null
       }
     ]);
   }
 
-  // 2) Aus deinem Tab-Parkplatz (immer direkt oben unter Website, inkl. Ablauf-Anzeige!)
+  // 2) Aus deinem Tab-Parkplatz (immer direkt oben unter Website, einzeilig + Ablauf-Countdown!)
   if (parkedMatches.length > 0) {
     buildGroup(
       `Aus deinem Tab-Parkplatz (${parkedMatches.length})`,
       true,
       parkedMatches.map((m) => ({
         kind: 'parked',
+        compact: true,
         item: m,
-        primary: formatCleanLink(m.url, 62),
-        secondary: `${m.title || ''} · ${formatExpiryShort(m)}`,
+        primary: formatCleanLink(m.url, 48),
+        inlineMeta: formatExpiryShort(m),
         url: m.url,
         iconImg: m.favIconUrl || getFavicon(m.url),
         badge: 'Holen'
@@ -860,7 +988,7 @@ function renderSearchResults(allowAutocomplete = false) {
     );
   }
 
-  // 3) 1:1 wie Chromes alte Adressleiste: frühere Suchen (🕒), aktuelle Suche, offene Tabs, Lesezeichen, Verlauf & Live-Google (🔍)
+  // 3) 1:1 wie Chromes Adressleiste: frühere Suchen (🕒), besuchte Top-Seiten (z. B. YouTube Studio, BastiGHG), offene Tabs, Lesezeichen & Google (🔍)
   const searchSvg = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>';
   const clockHistorySvg = '<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>';
 
@@ -869,7 +997,7 @@ function renderSearchResults(allowAutocomplete = false) {
 
   const chromeUnifiedItems = [];
 
-  // a) Frühere eigene Suchen mit Uhr-Symbol (🕒)
+  // a) Frühere eigene Suchen mit Uhr-Symbol (🕒) – z. B. "yt to mp3 player – Google-Suche"
   const pastSearchList = historySearches.filter((s) => s.toLowerCase() !== q.toLowerCase()).slice(0, 2);
   const pastLowerSet = new Set([q.toLowerCase(), ...pastSearchList.map((s) => s.toLowerCase())]);
   for (const term of pastSearchList) {
@@ -877,25 +1005,14 @@ function renderSearchResults(allowAutocomplete = false) {
       kind: 'history-search',
       compact: true,
       primary: term,
-      secondary: '',
+      inlineMeta: 'Google-Suche',
       url: `https://www.google.com/search?q=${encodeURIComponent(term)}`,
       iconSvg: clockHistorySvg,
-      badge: 'Gesucht'
+      badge: ''
     });
   }
 
-  // b) Aktuelle Google-Suche
-  chromeUnifiedItems.push({
-    kind: 'google',
-    compact: true,
-    primary: q,
-    secondary: '',
-    url: googleUrl,
-    iconSvg: searchSvg,
-    badge: 'Google-Suche'
-  });
-
-  // c) Passende offene Tabs ("Zu Tab wechseln"), echte Lesezeichen & Verlauf – 1:1 wie Chrome!
+  // b) Passende besuchte Seiten aus deinem Verlauf (genau wie Chrome: "Channel dashboard - YouTube Studio – studio.youtube.com/...")
   const qLower = q.toLowerCase();
   const tokens = qLower.split(/\s+/).filter(Boolean);
   const matchingOpenTabs = openTabs
@@ -911,13 +1028,32 @@ function renderSearchResults(allowAutocomplete = false) {
     seenUrls.add(t.url.split('#')[0].replace(/\/$/, '').toLowerCase());
     chromeUnifiedItems.push({
       kind: 'switch-tab',
+      compact: true,
       tabId: t.id,
       windowId: t.windowId,
-      primary: t.title || formatCleanLink(t.url, 56),
-      secondary: formatCleanLink(t.url, 60),
+      primary: t.title || formatCleanLink(t.url, 40),
+      inlineLink: formatCleanLink(t.url, 42),
       url: t.url,
       iconImg: t.favIconUrl || getFavicon(t.url),
       badge: 'Zu Tab wechseln'
+    });
+  }
+
+  let histCount = 0;
+  for (const h of historyPages) {
+    if (histCount >= 5) break;
+    const key = h.url.split('#')[0].replace(/\/$/, '').toLowerCase();
+    if (seenUrls.has(key)) continue;
+    seenUrls.add(key);
+    histCount++;
+    chromeUnifiedItems.push({
+      kind: 'history',
+      compact: true,
+      primary: h.title || formatCleanLink(h.url, 44),
+      inlineLink: formatCleanLink(h.url, 44),
+      url: h.url,
+      iconImg: getFavicon(h.url),
+      badge: ''
     });
   }
 
@@ -927,46 +1063,40 @@ function renderSearchResults(allowAutocomplete = false) {
     seenUrls.add(key);
     chromeUnifiedItems.push({
       kind: 'history',
-      primary: bm.title || formatCleanLink(bm.url, 56),
-      secondary: formatCleanLink(bm.url, 60),
+      compact: true,
+      primary: bm.title || formatCleanLink(bm.url, 44),
+      inlineLink: formatCleanLink(bm.url, 44),
       url: bm.url,
       iconImg: getFavicon(bm.url),
-      badge: '★ Lesezeichen'
+      badge: '★'
     });
   }
 
-  let histCount = 0;
-  for (const h of historyPages) {
-    if (histCount >= 3) break;
-    const key = h.url.split('#')[0].replace(/\/$/, '').toLowerCase();
-    if (seenUrls.has(key)) continue;
-    seenUrls.add(key);
-    histCount++;
-    chromeUnifiedItems.push({
-      kind: 'history',
-      primary: h.title || formatCleanLink(h.url, 56),
-      secondary: formatCleanLink(h.url, 60),
-      url: h.url,
-      iconImg: getFavicon(h.url),
-      badge: 'Verlauf'
-    });
-  }
+  // c) Google-Suche & Live-Google-Vorschläge (🔍)
+  chromeUnifiedItems.push({
+    kind: 'google',
+    compact: true,
+    primary: q,
+    inlineMeta: 'Google-Suche',
+    url: googleUrl,
+    iconSvg: searchSvg,
+    badge: ''
+  });
 
-  // d) Live-Google-Vorschläge mit Lupe (🔍)
   const liveList = googleSuggestions.filter((s) => !pastLowerSet.has(s.toLowerCase())).slice(0, 4);
   for (const suggestion of liveList) {
     chromeUnifiedItems.push({
       kind: 'google',
       compact: true,
       primary: suggestion,
-      secondary: '',
+      inlineMeta: '',
       url: `https://www.google.com/search?q=${encodeURIComponent(suggestion)}`,
       iconSvg: searchSvg,
-      badge: 'Suche'
+      badge: ''
     });
   }
 
-  buildGroup('Suche & Verlauf', false, chromeUnifiedItems);
+  buildGroup('Verlauf & Google', false, chromeUnifiedItems);
 
   if (selectedIndex >= flatResults.length) selectedIndex = 0;
   const wasAlreadyOpen = panelOpen;
@@ -1120,6 +1250,9 @@ $('searchInput').addEventListener('input', (e) => {
     historySearches = [];
     bookmarkMatches = [];
     historyQuery = '';
+  } else {
+    // 0ms Sofort-Abfrage aus vorgeladenem Chrome-Verlauf & Lesezeichen!
+    queryLocalCacheInstant(q);
   }
 
   // Inline-Autocomplete nur beim Vorwärtstippen am Ende des Feldes (nie gegen Backspace kämpfen!)
@@ -1453,6 +1586,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
 
   renderShortcuts();
   renderRecentParked();
+  preloadChromeData();
   await refreshOpenTabs();
 
   try {
