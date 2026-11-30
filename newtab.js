@@ -1,4 +1,4 @@
-// RAM Guard – Apple Liquid-Glass New Tab & Spotlight Search
+// RAM Guard – 1:1 Chrome Omnibox New Tab + Tab-Parkplatz oben
 
 const DEFAULT_SHORTCUTS = [
   { name: 'YouTube', url: 'https://www.youtube.com' },
@@ -7,27 +7,24 @@ const DEFAULT_SHORTCUTS = [
   { name: 'ChatGPT', url: 'https://chatgpt.com' }
 ];
 
-// Bekannte Standard-Websites für sofortige #1-Erkennung beim Eintippen (z. B. "you" -> youtube.com)
+// Fallback-Liste nur falls der lokale Chrome-Verlauf für eine bekannte Domain noch leer ist
 const KNOWN_SITES = [
-  { name: 'YouTube', host: 'youtube.com', url: 'https://www.youtube.com', searchUrl: 'https://www.youtube.com/results?search_query=', triggers: ['youtube', 'yt'] },
-  { name: 'YouTube Studio', host: 'studio.youtube.com', url: 'https://studio.youtube.com' },
-  { name: 'GitHub', host: 'github.com', url: 'https://github.com', searchUrl: 'https://github.com/search?q=', triggers: ['github', 'gh'] },
-  { name: 'Gmail', host: 'mail.google.com', url: 'https://mail.google.com', searchUrl: 'https://mail.google.com/mail/u/0/#search/', triggers: ['gmail'] },
-  { name: 'Google Drive', host: 'drive.google.com', url: 'https://drive.google.com', searchUrl: 'https://drive.google.com/drive/search?q=', triggers: ['drive'] },
+  { name: 'YouTube', host: 'youtube.com', url: 'https://www.youtube.com' },
+  { name: 'GitHub', host: 'github.com', url: 'https://github.com' },
+  { name: 'Gmail', host: 'mail.google.com', url: 'https://mail.google.com' },
+  { name: 'Google Drive', host: 'drive.google.com', url: 'https://drive.google.com' },
   { name: 'WhatsApp Web', host: 'web.whatsapp.com', url: 'https://web.whatsapp.com' },
-  { name: 'Spotify', host: 'open.spotify.com', url: 'https://open.spotify.com', searchUrl: 'https://open.spotify.com/search/', triggers: ['spotify'] },
+  { name: 'Spotify', host: 'open.spotify.com', url: 'https://open.spotify.com' },
   { name: 'ChatGPT', host: 'chatgpt.com', url: 'https://chatgpt.com' },
-  { name: 'Reddit', host: 'reddit.com', url: 'https://www.reddit.com', searchUrl: 'https://www.reddit.com/search/?q=', triggers: ['reddit'] },
+  { name: 'Reddit', host: 'reddit.com', url: 'https://www.reddit.com' },
   { name: 'Discord', host: 'discord.com', url: 'https://discord.com/app' },
-  { name: 'Twitch', host: 'twitch.tv', url: 'https://www.twitch.tv', searchUrl: 'https://www.twitch.tv/search?term=', triggers: ['twitch'] },
-  { name: 'Netflix', host: 'netflix.com', url: 'https://www.netflix.com', searchUrl: 'https://www.netflix.com/search?q=', triggers: ['netflix'] },
-  { name: 'Amazon', host: 'amazon.de', url: 'https://www.amazon.de', searchUrl: 'https://www.amazon.de/s?k=', triggers: ['amazon'] },
-  { name: 'Wikipedia', host: 'de.wikipedia.org', url: 'https://de.wikipedia.org', searchUrl: 'https://de.wikipedia.org/w/index.php?search=', triggers: ['wikipedia', 'wiki'] },
+  { name: 'Twitch', host: 'twitch.tv', url: 'https://www.twitch.tv' },
+  { name: 'Netflix', host: 'netflix.com', url: 'https://www.netflix.com' },
+  { name: 'Amazon', host: 'amazon.de', url: 'https://www.amazon.de' },
+  { name: 'Wikipedia', host: 'de.wikipedia.org', url: 'https://de.wikipedia.org' },
   { name: 'Instagram', host: 'instagram.com', url: 'https://www.instagram.com' },
-  { name: 'X / Twitter', host: 'x.com', url: 'https://x.com', searchUrl: 'https://x.com/search?q=', triggers: ['twitter', 'x.com'] }
+  { name: 'X / Twitter', host: 'x.com', url: 'https://x.com' }
 ];
-
-let activeSiteSearch = null;
 
 let parkedTabs = [];
 let parkAutoDeleteHours = 72;
@@ -39,129 +36,41 @@ let switchPillFocused = false;
 let typedQuery = '';
 let googleSuggestions = [];
 let googleSuggestQuery = '';
-let preloadedHistory = []; // Sofort-Cache der letzten 600 Verlaufseinträge für 0ms-Ranking!
+let preloadedHistory = [];
 let preloadedBookmarks = [];
-let learnedShortcuts = {}; // Eigenes Chrome-"Shortcuts"-Gedächtnis: merkt sich, was du bei "y", "yo", ... anklickst!
-let historyPages = [];
-let historySearches = [];
-let bookmarkMatches = [];
+let learnedShortcuts = {};
+let unifiedChromeItems = [];
 let historyQuery = '';
 let suggestTimer = null;
 let suggestAbort = null;
+let panelOpen = false;
 
 const $ = (id) => document.getElementById(id);
-const { AppleSpring, project, rubberband } = window.RAMGuardPhysics;
 
-// Interruptible Springs für das Results-Overlay, sanfte Höhen-Animation, gleitenden Auswahl-Balken & Modal-Sheet
-let panelOpen = false;
-let resultsInnerEl = null;
-let resultsItemsEl = null;
-let selectionPillEl = null;
-
-function ensureResultsStructure() {
-  const panel = $('resultsPanel');
-  if (!resultsInnerEl || !panel.contains(resultsInnerEl)) {
-    panel.innerHTML = '';
-    resultsInnerEl = document.createElement('div');
-    resultsInnerEl.className = 'results-inner';
-    selectionPillEl = document.createElement('div');
-    selectionPillEl.className = 'selection-pill';
-    resultsItemsEl = document.createElement('div');
-    resultsItemsEl.className = 'results-items';
-    resultsInnerEl.appendChild(selectionPillEl);
-    resultsInnerEl.appendChild(resultsItemsEl);
-    panel.appendChild(resultsInnerEl);
-  }
-}
-
-const panelSpring = new AppleSpring({
-  value: 0,
-  dampingRatio: 1.0,
-  response: 0.34,
-  onUpdate: (p) => {
-    const panel = $('resultsPanel');
-    if (!panel) return;
-    const clamped = Math.max(0, Math.min(1, p));
-    const scale = 0.97 + 0.03 * clamped;
-    const ty = -8 * (1 - clamped);
-    panel.style.transform = `translate3d(0, ${ty}px, 0) scale(${scale})`;
-    panel.style.opacity = String(clamped);
-  }
-});
-
-// Dynamische, sanfte Höhen-Spring-Animation (wächst & schrumpft fließend statt zu blinken/springen!)
-const panelHeightSpring = new AppleSpring({
-  value: 0,
-  dampingRatio: 1.0,
-  response: 0.38,
-  onUpdate: (h) => {
-    const panel = $('resultsPanel');
-    if (!panel || !panelOpen) return;
-    panel.style.height = `${Math.max(44, Math.round(h))}px`;
-  }
-});
-
-const selTopSpring = new AppleSpring({
-  value: 0,
-  dampingRatio: 1.0,
-  response: 0.24,
-  onUpdate: (y) => {
-    if (selectionPillEl) selectionPillEl.style.transform = `translate3d(0, ${y}px, 0)`;
-  }
-});
-
-const selHeightSpring = new AppleSpring({
-  value: 38,
-  dampingRatio: 1.0,
-  response: 0.24,
-  onUpdate: (h) => {
-    if (selectionPillEl) selectionPillEl.style.height = `${Math.max(0, h)}px`;
-  }
-});
-
-function animatePanelHeight(immediate = false) {
-  const panel = $('resultsPanel');
-  if (!panel || !resultsInnerEl) return;
-  const maxH = Math.min(window.innerHeight * 0.68, 520);
-  // 12px padding (6px oben + 6px unten) + 2px border
-  const targetH = Math.min(resultsInnerEl.scrollHeight + 14, maxH);
-  if (immediate || panelHeightSpring.value <= 1) {
-    panelHeightSpring.set(targetH);
-  } else {
-    panelHeightSpring.to(targetH, { dampingRatio: 1.0, response: 0.38 });
-  }
-}
+const SEARCH_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4.2-4.2"/></svg>';
+const CLOCK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>';
+const SWITCH_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 12h6"/><path d="m13 9 3 3-3 3"/></svg>';
+const PARK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>';
 
 function showResultsPanel() {
+  const shell = $('omniboxShell');
   const panel = $('resultsPanel');
-  const wasClosed = !panelOpen;
-  if (wasClosed) {
+  if (!panelOpen) {
     panelOpen = true;
     panel.classList.remove('hidden');
-  }
-  animatePanelHeight(wasClosed);
-  if (wasClosed) {
-    panelSpring.to(1, { dampingRatio: 1.0, response: 0.34, onRest: null });
+    if (shell) shell.classList.add('open');
   }
 }
 
 function hideResultsPanel() {
-  if (!panelOpen) return;
+  const shell = $('omniboxShell');
+  const panel = $('resultsPanel');
   panelOpen = false;
-  panelSpring.to(0, {
-    dampingRatio: 1.0,
-    response: 0.26,
-    onRest: () => {
-      if (!panelOpen) {
-        $('resultsPanel').classList.add('hidden');
-        $('resultsPanel').style.height = '';
-        panelHeightSpring.set(0);
-      }
-    }
-  });
+  panel.classList.add('hidden');
+  if (shell) shell.classList.remove('open');
 }
 
-// Undo Toast (Agency & Forgiveness)
+// Undo Toast
 let undoAction = null;
 let undoTimer = null;
 
@@ -189,14 +98,16 @@ $('btnUndo').addEventListener('click', async () => {
 function updateClock() {
   const now = new Date();
   const timeStr = now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-  $('clock').textContent = timeStr;
-  const mini = $('miniClock');
-  if (mini) mini.textContent = timeStr;
-  $('date').textContent = now.toLocaleDateString('de-DE', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long'
-  });
+  const c = $('clock');
+  if (c) c.textContent = timeStr;
+  const d = $('date');
+  if (d) {
+    d.textContent = now.toLocaleDateString('de-DE', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long'
+    });
+  }
 }
 
 let currentLayout = 'top-left';
@@ -209,7 +120,7 @@ function applyLayout(layout) {
   if (lbl) lbl.textContent = currentLayout === 'top-left' ? 'Oben links' : 'Zentriert';
 }
 
-function formatCleanLink(url, maxLen = 58) {
+function formatCleanLink(url, maxLen = 68) {
   try {
     const u = new URL(url);
     const host = u.hostname.replace(/^www\./, '');
@@ -220,6 +131,10 @@ function formatCleanLink(url, maxLen = 58) {
   } catch {
     return url;
   }
+}
+
+function normalizeUrlKey(url) {
+  return String(url || '').split('#')[0].replace(/\/$/, '').toLowerCase();
 }
 
 async function fetchGoogleSuggestions(query) {
@@ -239,7 +154,6 @@ async function fetchGoogleSuggestions(query) {
     if (!resp.ok) return;
     const data = await resp.json();
     const list = Array.isArray(data?.[1]) ? data[1] : [];
-    // Nur anwenden, wenn der Nutzer noch denselben Text getippt hat
     if (typedQuery.trim() !== q) return;
     const qLower = q.toLowerCase();
     googleSuggestions = list
@@ -250,7 +164,6 @@ async function fetchGoogleSuggestions(query) {
   } catch (_) {}
 }
 
-// Lokalen Chrome-Verlauf abfragen (1:1 wie Chromes Adressleiste: frühere Suchen mit Uhr-Symbol + besuchte URLs)
 function extractSearchQueryFromUrl(url) {
   try {
     const u = new URL(url);
@@ -268,11 +181,10 @@ function extractSearchQueryFromUrl(url) {
   return '';
 }
 
-// Eigenes Chrome-"Shortcuts"-Gedächtnis: lernt aus jedem Klick ("y" -> BastiGHG / yt to mp3 player)
+// Eigenes Chrome-"Shortcuts"-Gedächtnis: lernt aus jedem Klick
 async function recordLearnedShortcut(query, url, title, kind) {
   const q = (query || '').trim().toLowerCase();
   if (!q || !url) return;
-  // Für den Prefix (z. B. "y", "yo", "you") Klick-Score erhöhen
   const prefixes = new Set([q]);
   if (q.length >= 2) prefixes.add(q.slice(0, 1));
   if (q.length >= 3) prefixes.add(q.slice(0, 2));
@@ -297,10 +209,15 @@ function getLearnedBoost(queryLower, url) {
   if (!bucket) return 0;
   const entry = bucket[String(url || '').split('#')[0]];
   if (!entry) return 0;
-  return Math.min(entry.clicks, 20) * 60;
+  return Math.min(entry.clicks, 20) * 85;
 }
 
-// Universelle Chrome-Matching-Klassifizierung (Stufe 0 = kein Treffer, 1 = Domain-Start, 2 = Pfad/Titel-Start, 3 = Volltext bei >=3 Zeichen)
+// ---------- 1:1 Chromium Omnibox Matching & Unified Scoring ----------
+// Orientiert sich direkt an Chromium HistoryURLProvider + HistoryQuickProvider + BookmarkProvider + SearchProvider:
+// Tier 1 = Host startet exakt mit Eingabe (z. B. "a" -> amazon.de, adomas-mockaitis.rf.gd, aistudio.google.com, adomas.com, adomasmockaitis.github.io)
+// Tier 2 = Subdomain-Segment (studio.youtube.com bei "y")
+// Tier 3 = Sauberes Pfad-Segment oder erstes Titelwort startet mit Eingabe (z. B. gemini.google.com/u/1/app bei "a", BastiGHG bei "b")
+
 function getChromeMatchTier(url, title, queryLower) {
   const tokens = queryLower.split(/\s+/).filter(Boolean);
   if (tokens.length === 0) return 0;
@@ -321,7 +238,6 @@ function getChromeMatchTier(url, title, queryLower) {
       host = u.hostname.replace(/^www\./, '').toLowerCase();
       let path = u.pathname === '/' ? '' : u.pathname;
       try { path = decodeURIComponent(path); } catch (_) {}
-      // UUIDs und lange Hex-IDs herausfiltern (verhindert z. B. ChatGPT /c/f0f2...-a117 bei "a")
       const rawSegs = path.toLowerCase().split('/').filter(Boolean);
       cleanPathSegs = rawSegs
         .filter((seg) => !/^[0-9a-f]{8}-[0-9a-f-]{12,}$/i.test(seg) && !/^[0-9a-f]{12,}$/i.test(seg))
@@ -336,130 +252,213 @@ function getChromeMatchTier(url, title, queryLower) {
   const hostParts = host ? host.split('.') : [];
   const titleLower = (title || '').trim().toLowerCase();
 
-  // Bei kurzen Eingaben (1-2 Zeichen, 1 Wort): streng wie Chrome für ALLE Buchstaben A-Z!
   if (tokens.length === 1 && tokens[0].length <= 2) {
     const tok = tokens[0];
+    if (host && host.startsWith(tok)) return 1;
+    if (host && hostParts.some((p) => p.length > 2 && p.startsWith(tok))) return 2;
 
-    // Stufe 1 (stärkster Treffer): Domain oder Subdomain-Segment startet mit Eingabe
-    // z. B. "a" -> amazon.de, adomas.com, aistudio.google.com | "y" -> youtube.com, studio.youtube.com
-    if (host && (host.startsWith(tok) || hostParts.some((p) => p.length > 2 && p.startsWith(tok)))) {
-      return 1;
-    }
-
-    // Bei file:// nur den Dateinamen (nie C:/Users/adoma/Downloads!)
     if (isFile) {
-      if (cleanPathSegs.length > 0 && cleanPathSegs[0].startsWith(tok)) return 2;
-      if (titleLower.startsWith(tok)) return 2;
+      if (cleanPathSegs.length > 0 && cleanPathSegs[0].startsWith(tok)) return 3;
+      if (titleLower.startsWith(tok)) return 3;
       return 0;
     }
 
-    // Stufe 2: Sauberes Pfad-Segment startet mit Eingabe (z. B. gemini.google.com/u/1/app -> "app", youtube.com/@awesomeworld12 -> "awesomeworld12")
-    if (cleanPathSegs.some((seg) => seg.length >= 2 && seg.startsWith(tok))) {
-      return 2;
-    }
+    if (cleanPathSegs.some((seg) => seg.length >= 2 && seg.startsWith(tok))) return 3;
 
-    // Stufe 2b: Allererstes Wort des Seitentitels startet mit Eingabe (z. B. "Awesome World", "BastiGHG", "Amazon.de" – NIE "auf" mitten im Satz oder E-Mail nach "Inbox (29) -")
     const firstWordMatch = titleLower.match(/^(?:\(\d+\)\s*)?([a-z0-9äöüß]+)/i);
     if (firstWordMatch && firstWordMatch[1].length >= 2 && firstWordMatch[1].startsWith(tok)) {
-      return 2;
+      return 3;
     }
-
     return 0;
   }
 
-  // Bei längeren Suchbegriffen (3+ Zeichen oder mehrere Wörter): saubere Volltext-Suche über Host, Pfad, Query & Titel (ohne UUIDs / Windows-Ordner)
+  // Bei 3+ Zeichen oder mehreren Wörtern: Volltext-Suche über Host, Pfad, Query & Titel
   const hay = `${host} ${cleanPathSegs.join(' ')} ${queryValues.join(' ')} ${titleLower}`;
   if (!tokens.every((t) => hay.includes(t))) return 0;
   if (host && host.startsWith(tokens[0])) return 1;
-  return 2;
+  if (host && hostParts.some((p) => p.startsWith(tokens[0]))) return 2;
+  return 3;
 }
 
 function matchesChromeQuery(url, title, queryLower) {
   return getChromeMatchTier(url, title, queryLower) > 0;
 }
 
-// Universelle Chrome-Scoring-Funktion für ALLE Buchstaben A-Z
-function scoreHistoryItem(item, queryLower) {
+// Exakte Chromium-inspirierte Relevanz-Berechnung (typedCount + visitCount + recency + bookmark + URL-Sauberkeit)
+function scoreUrlCandidate(item, queryLower, isBookmark = false) {
   const tier = getChromeMatchTier(item.url, item.title, queryLower);
-  const now = Date.now();
-  const ageHours = Math.max(0.1, (now - (item.lastVisitTime || 0)) / 3600000);
-  const recencyBonus = ageHours < 24 ? 45 : ageHours < 168 ? 25 : ageHours < 720 ? 10 : 0;
+  if (tier === 0) return 0;
 
-  // Domain-Start (Tier 1) schlägt IMMER bloße Pfad-/Titel-Treffer auf fremden Domains!
-  let score =
-    (tier === 1 ? 1000 : tier === 2 ? 320 : 0) +
-    getLearnedBoost(queryLower, item.url) +
-    (item.typedCount || 0) * 55 +
-    Math.min(item.visitCount || 1, 60) * 3.5 +
-    recencyBonus;
+  const now = Date.now();
+  const ageDays = Math.max(0, (now - (item.lastVisitTime || 0)) / 86400000);
+  // Chromium HQP Recency-Faktor: sanft abfallend statt extreme Dominanz der letzten Stunde
+  const recencyScore = ageDays < 1 ? 140 : ageDays < 4 ? 115 : ageDays < 14 ? 85 : ageDays < 45 ? 55 : ageDays < 120 ? 30 : 12;
+
+  const typed = item.typedCount || 0;
+  const visits = item.visitCount || (isBookmark ? 3 : 1);
+
+  // Chromium HistoryURLProvider: Direkt getippte URLs (typedCount >= 1) erhalten massiven Vorsprung!
+  const typedScore = typed > 0 ? 420 + Math.min(Math.log2(typed + 1) * 140, 420) : 0;
+  const visitScore = Math.min(Math.log2(visits + 1) * 95, 480);
+  const bookmarkScore = isBookmark ? 340 : 0;
+  const tierBase = tier === 1 ? 1100 : tier === 2 ? 780 : 340;
+
+  let score = tierBase + typedScore + visitScore + recencyScore + bookmarkScore + getLearnedBoost(queryLower, item.url);
 
   try {
     const u = new URL(item.url);
     const host = u.hostname.replace(/^www\./, '').toLowerCase();
-    // Exakter Domain-Anfang (amazon.de, adomas.com, aistudio.google.com) noch stärker als Subdomain-Teil
-    if (host.startsWith(queryLower)) score += 260;
-    // Startseite (/) gegenüber tiefen Unterseiten bevorzugen
-    if (u.pathname === '/' && !u.search) score += 80;
-    if (u.pathname.startsWith('/@')) score += 50;
-    // Kurze, saubere Pfade bevorzugen gegenüber langen Parameter-URLs
-    if (u.search.length > 40) score -= 35;
+    const pathLen = u.pathname === '/' ? 0 : u.pathname.length;
+    const isRoot = pathLen === 0 && !u.search;
+    if (isRoot) score += 160;
+    else if (pathLen <= 24 && !u.search) score += 70;
+    else if (u.pathname.startsWith('/@')) score += 65;
+
+    // Zu lange/kryptische Chat- oder Tracking-Unterseiten abwerten (z. B. /app/7f8a9b...)
+    const lastSeg = u.pathname.split('/').filter(Boolean).pop() || '';
+    if (/^[0-9a-z_-]{14,}$/i.test(lastSeg) && /[0-9]/.test(lastSeg) && host !== 'youtube.com') {
+      score -= 220;
+    }
+    if (u.search.length > 60) score -= 45;
   } catch (_) {}
 
   return score;
 }
 
-function rankHistorySnapshot(items, query) {
-  const qLower = query.trim().toLowerCase();
-  if (!qLower) return { searches: [], pages: [] };
-  const tokens = qLower.split(/\s+/).filter(Boolean);
-  const seenSearches = new Set();
-  const seenUrls = new Set();
-  const searches = [];
-  const scoredPages = [];
+function findOpenTabForUrl(url) {
+  if (!url || openTabs.length === 0) return null;
+  const cleanTarget = normalizeUrlKey(url);
+  const exact = openTabs.find((t) => normalizeUrlKey(t.url) === cleanTarget);
+  if (exact) return exact;
+  try {
+    const targetU = new URL(url);
+    if (targetU.pathname === '/' && !targetU.search) {
+      const host = targetU.hostname.replace(/^www\./, '').toLowerCase();
+      return openTabs.find((t) => {
+        try {
+          const u = new URL(t.url);
+          return u.hostname.replace(/^www\./, '').toLowerCase() === host && u.pathname === '/';
+        } catch {
+          return false;
+        }
+      }) || null;
+    }
+  } catch (_) {}
+  return null;
+}
 
-  for (const item of items) {
+function findOpenTabForSearch(term) {
+  if (!term || openTabs.length === 0) return null;
+  const target = term.trim().toLowerCase();
+  return openTabs.find((t) => extractSearchQueryFromUrl(t.url).toLowerCase() === target) || null;
+}
+
+// Einheitliches Chrome-Ranking über Verlauf + Lesezeichen + frühere Suchen (alles in EINER Rangliste wie Chrome!)
+function buildUnifiedChromeRanking(historyItems, bookmarkItems, query) {
+  const qLower = query.trim().toLowerCase();
+  if (!qLower) return [];
+  const tokens = qLower.split(/\s+/).filter(Boolean);
+
+  const bookmarkUrlSet = new Set(bookmarkItems.map((b) => normalizeUrlKey(b.url)));
+  const candidates = [];
+  const seenUrlKeys = new Set();
+  const seenSearchKeys = new Set();
+
+  // 1) Verlauf (Websites + frühere Google-Suchen)
+  for (const item of historyItems) {
     if (!item.url || item.url.startsWith('chrome://') || item.url.startsWith('chrome-extension://')) continue;
 
     const pastSearch = extractSearchQueryFromUrl(item.url);
     if (pastSearch) {
-      const key = pastSearch.toLowerCase();
-      // Frühere Suche wie Chrome: bei kurzen Eingaben MUSS sie damit anfangen
+      const sKey = pastSearch.toLowerCase();
       const searchMatches =
         qLower.length <= 2
-          ? key.startsWith(qLower)
-          : tokens.every((t) => key.startsWith(t) || key.includes(' ' + t));
-      if (searchMatches && !seenSearches.has(key)) {
-        seenSearches.add(key);
-        searches.push({
+          ? sKey.startsWith(qLower)
+          : tokens.every((t) => sKey.startsWith(t) || sKey.includes(' ' + t));
+      if (searchMatches && !seenSearchKeys.has(sKey)) {
+        seenSearchKeys.add(sKey);
+        const now = Date.now();
+        const ageHours = Math.max(0.05, (now - (item.lastVisitTime || 0)) / 3600000);
+        const openSearchTab = findOpenTabForSearch(pastSearch);
+        // Nur sehr frische, offene oder häufig wiederholte Suchen konkurrieren mit getippten Websites – exakt wie Chrome!
+        const recencyBoost = ageHours < 2 ? 360 : ageHours < 12 ? 210 : ageHours < 48 ? 110 : 40;
+        const openBoost = openSearchTab ? 680 : 0;
+        const freqBoost = Math.min((item.visitCount || 1) * 90, 450);
+        const score = 760 + recencyBoost + openBoost + freqBoost + getLearnedBoost(qLower, item.url);
+
+        candidates.push({
+          kind: 'history-search',
           term: pastSearch,
-          score: getLearnedBoost(qLower, item.url) + (item.visitCount || 1) * 8 + (item.lastVisitTime || 0) / 1e11
+          url: openSearchTab?.url || `https://www.google.com/search?q=${encodeURIComponent(pastSearch)}`,
+          title: pastSearch,
+          score,
+          switchTab: openSearchTab ? { id: openSearchTab.id, windowId: openSearchTab.windowId } : null
         });
       }
       continue;
     }
 
-    const tier = getChromeMatchTier(item.url, item.title, qLower);
-    if (tier === 0) continue;
+    const urlKey = normalizeUrlKey(item.url);
+    if (seenUrlKeys.has(urlKey)) continue;
+    const isBm = bookmarkUrlSet.has(urlKey);
+    const score = scoreUrlCandidate(item, qLower, isBm);
+    if (score <= 0) continue;
 
-    const norm = item.url.split('#')[0];
-    if (seenUrls.has(norm)) continue;
-    seenUrls.add(norm);
-    scoredPages.push({ item, tier, score: scoreHistoryItem(item, qLower) });
+    seenUrlKeys.add(urlKey);
+    candidates.push({
+      kind: 'history',
+      url: item.url,
+      title: item.title || '',
+      typedCount: item.typedCount || 0,
+      visitCount: item.visitCount || 1,
+      lastVisitTime: item.lastVisitTime || 0,
+      isBookmark: isBm,
+      score
+    });
   }
 
-  searches.sort((a, b) => b.score - a.score);
-  scoredPages.sort((a, b) => b.score - a.score);
+  // 2) Lesezeichen, die nicht in den jüngsten History-Items enthalten waren (wie Chromes BookmarkProvider!)
+  for (const bm of bookmarkItems) {
+    if (!bm.url) continue;
+    const urlKey = normalizeUrlKey(bm.url);
+    if (seenUrlKeys.has(urlKey)) continue;
+    const score = scoreUrlCandidate({ url: bm.url, title: bm.title, visitCount: 4, typedCount: 0, lastVisitTime: bm.dateAdded || 0 }, qLower, true);
+    if (score <= 0) continue;
+    seenUrlKeys.add(urlKey);
+    candidates.push({
+      kind: 'history',
+      url: bm.url,
+      title: bm.title || '',
+      typedCount: 0,
+      visitCount: 4,
+      lastVisitTime: bm.dateAdded || 0,
+      isBookmark: true,
+      score
+    });
+  }
 
-  // Universelle Diversitäts-Bremse (gilt für JEDE Domain: max. 2 Einträge pro Host & max. 1 pro Subpfad!)
-  const diversePages = [];
+  candidates.sort((a, b) => b.score - a.score);
+
+  // Diversitäts-Regel wie Chrome (verhindert 4x identische Subpfade derselben Domain)
+  const diverse = [];
   const hostCounts = new Map();
   const segCounts = new Map();
-  for (const entry of scoredPages) {
-    let hostKey = entry.item.url;
-    let segKey = entry.item.url;
+  let searchCount = 0;
+
+  for (const c of candidates) {
+    if (c.kind === 'history-search') {
+      if (searchCount >= 2) continue;
+      searchCount++;
+      diverse.push(c);
+      if (diverse.length >= 16) break;
+      continue;
+    }
+
+    let hostKey = c.url;
+    let segKey = c.url;
     let isChannel = false;
     try {
-      const u = new URL(entry.item.url);
+      const u = new URL(c.url);
       hostKey = u.hostname.replace(/^www\./, '').toLowerCase();
       const firstSeg = u.pathname.split('/').filter(Boolean)[0] || '';
       isChannel = hostKey === 'youtube.com' && firstSeg.startsWith('@');
@@ -474,45 +473,31 @@ function rankHistorySnapshot(items, query) {
 
     hostCounts.set(hostKey, (hostCounts.get(hostKey) || 0) + 1);
     segCounts.set(segKey, (segCounts.get(segKey) || 0) + 1);
-    diversePages.push(entry.item);
-    if (diversePages.length >= 10) break;
+    diverse.push(c);
+    if (diverse.length >= 16) break;
   }
 
-  return {
-    searches: searches.slice(0, 2).map((s) => s.term),
-    pages: diversePages
-  };
+  return diverse;
 }
 
 function queryLocalCacheInstant(query) {
   const q = query.trim();
   if (!q) {
-    historyPages = [];
-    historySearches = [];
-    bookmarkMatches = [];
+    unifiedChromeItems = [];
+    historyQuery = '';
     return;
   }
-  const ranked = rankHistorySnapshot(preloadedHistory, q);
-  historySearches = ranked.searches;
-  historyPages = ranked.pages;
+  unifiedChromeItems = buildUnifiedChromeRanking(preloadedHistory, preloadedBookmarks, q);
   historyQuery = q;
-
-  const qLower = q.toLowerCase();
-  // Lesezeichen mit exakt derselben universellen Chrome-Regel + Tier-1 zuerst
-  bookmarkMatches = preloadedBookmarks
-    .map((b) => ({ b, tier: getChromeMatchTier(b.url, b.title, qLower) }))
-    .filter((x) => x.tier > 0)
-    .sort((a, b) => a.tier - b.tier)
-    .slice(0, 3)
-    .map((x) => x.b);
 }
 
 async function preloadChromeData() {
   if (chrome.history) {
     try {
+      // 10.000 Einträge decken Monate an direkt getippten URLs ab (z. B. adomas-mockaitis.rf.gd, adomas.com, hangul-studio)
       preloadedHistory = await chrome.history.search({
         text: '',
-        maxResults: 2500,
+        maxResults: 10000,
         startTime: 0
       });
     } catch (_) {
@@ -548,19 +533,16 @@ async function fetchChromeHistory(query) {
   try {
     const items = await chrome.history.search({
       text: q,
-      maxResults: 1000,
+      maxResults: 1500,
       startTime: 0
     });
     if (typedQuery.trim() !== q) return;
 
-    // Mit Preload-Cache zusammenführen für maximale Abdeckung & Chrome-gleiche Sortierung
     const combinedMap = new Map();
     for (const it of [...preloadedHistory, ...items]) {
       if (it.url && !combinedMap.has(it.url)) combinedMap.set(it.url, it);
     }
-    const ranked = rankHistorySnapshot([...combinedMap.values()], q);
-    historySearches = ranked.searches;
-    historyPages = ranked.pages;
+    unifiedChromeItems = buildUnifiedChromeRanking([...combinedMap.values()], preloadedBookmarks, q);
     historyQuery = q;
     renderSearchResults(false);
   } catch (_) {}
@@ -582,32 +564,9 @@ async function refreshOpenTabs() {
   }
 }
 
-function findOpenTabForUrl(url) {
-  if (!url || openTabs.length === 0) return null;
-  const cleanTarget = url.split('#')[0].replace(/\/$/, '').toLowerCase();
-  const exact = openTabs.find((t) => t.url.split('#')[0].replace(/\/$/, '').toLowerCase() === cleanTarget);
-  if (exact) return exact;
-  try {
-    const targetU = new URL(url);
-    if (targetU.pathname === '/' && !targetU.search) {
-      const host = targetU.hostname.replace(/^www\./, '').toLowerCase();
-      return openTabs.find((t) => {
-        try {
-          const u = new URL(t.url);
-          return u.hostname.replace(/^www\./, '').toLowerCase() === host && u.pathname === '/';
-        } catch {
-          return false;
-        }
-      }) || null;
-    }
-  } catch (_) {}
-  return null;
-}
-
 function getFavicon(url) {
   try {
     let host = new URL(url).hostname.toLowerCase();
-    // studio.youtube.com liefert bei Google's Favicon-Dienst oft das "G"-Icon -> youtube.com nutzen!
     if (host.endsWith('.youtube.com')) host = 'www.youtube.com';
     return `https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(host)}`;
   } catch {
@@ -640,11 +599,12 @@ function looksLikeMathOrQuestion(q) {
   return /\s/.test(q) || /[=+\-*/^?()]/.test(q);
 }
 
+// Ermittelt Zeile 1 (Inline-Autocomplete) exakt wie Chromes HistoryURLProvider
 function resolvePrimarySite(query) {
   const q = query.trim().toLowerCase();
   if (!q || looksLikeMathOrQuestion(q)) return null;
 
-  // 1) Direkte Domain-Eingabe (z. B. "tu-darmstadt.de" oder "https://...")
+  // 1) Direkte URL / Domain
   if (/^https?:\/\//i.test(q)) {
     return { label: formatCleanLink(q), name: formatCleanLink(q), url: q };
   }
@@ -652,30 +612,55 @@ function resolvePrimarySite(query) {
     return { label: q, name: q, url: `https://${q}` };
   }
 
-  // 2) Meistbesuchte Domain aus dem eigenen Chrome-Verlauf gewinnt #1 (exakt wie Chrome!)
+  // 2) Meistgetippte / meistbesuchte Domain aus dem eigenen Verlauf (mit echtem Seitentitel!)
   const domainScores = new Map();
-  for (const h of historyPages) {
+  const sourcePool = [...preloadedHistory, ...unifiedChromeItems.filter((x) => x.kind === 'history')];
+  const seenForDomain = new Set();
+
+  for (const h of sourcePool) {
+    if (!h.url || h.url.startsWith('chrome')) continue;
+    const uk = normalizeUrlKey(h.url);
+    if (seenForDomain.has(uk)) continue;
+    seenForDomain.add(uk);
     try {
       const u = new URL(h.url);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') continue;
       const host = u.hostname.replace(/^www\./, '').toLowerCase();
       if (!host.startsWith(q)) continue;
-      const prev = domainScores.get(host) || { host, origin: `${u.protocol}//${u.hostname}`, score: 0, title: '' };
-      prev.score += (h.typedCount || 0) * 40 + (h.visitCount || 1) * 3;
-      if (u.pathname === '/' && h.title) prev.title = h.title;
+
+      const prev = domainScores.get(host) || {
+        host,
+        origin: `${u.protocol}//${u.hostname}`,
+        score: 0,
+        title: '',
+        rootUrl: ''
+      };
+      const typed = h.typedCount || 0;
+      const visits = h.visitCount || 1;
+      prev.score += typed * 120 + visits * 5 + getLearnedBoost(q, h.url);
+      if (u.pathname === '/' && !u.search) {
+        prev.score += 180;
+        if (h.title) prev.title = h.title;
+        prev.rootUrl = h.url;
+      } else if (!prev.title && h.title) {
+        prev.title = h.title;
+      }
       domainScores.set(host, prev);
     } catch (_) {}
   }
+
   if (domainScores.size > 0) {
     const best = [...domainScores.values()].sort((a, b) => b.score - a.score)[0];
     const knownMeta = KNOWN_SITES.find((s) => s.host === best.host);
+    // Echter Seitentitel aus Chromes Verlauf (z. B. "Amazon.de: Günstige Preise...") vor Fallback!
     return {
       label: best.host,
-      name: knownMeta?.name || best.title || best.host,
-      url: knownMeta?.url || best.origin
+      name: best.title || knownMeta?.name || best.host,
+      url: best.rootUrl || knownMeta?.url || best.origin
     };
   }
 
-  // 3) Passender Shortcut des Nutzers
+  // 3) Shortcut des Nutzers
   const scMatch = shortcuts.find(
     (s) => s.name.toLowerCase().startsWith(q) || formatCleanLink(s.url).toLowerCase().startsWith(q)
   );
@@ -683,7 +668,7 @@ function resolvePrimarySite(query) {
     return { label: formatCleanLink(scMatch.url), name: scMatch.name, url: scMatch.url };
   }
 
-  // 4) Bekannte Standard-Website (z. B. "y" / "you" -> youtube.com, "git" -> github.com)
+  // 4) Fallback bekannte Websites
   const known = KNOWN_SITES.find(
     (s) => s.host.startsWith(q) || s.name.toLowerCase().startsWith(q)
   );
@@ -711,7 +696,7 @@ function resolvePrimarySite(query) {
   return null;
 }
 
-// Sicheres Fett-Markieren der getippten Buchstaben (exakt wie Chrome: "YouTube - youtube.com")
+// Exaktes Chrome-Fettmarkieren: nur Wort-/Segment-Anfänge (wie "**A**mazon.de – **a**mazon.de", nie mitten im Wort!)
 function appendHighlighted(container, text, query) {
   const raw = String(text || '');
   const tokens = String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -719,52 +704,41 @@ function appendHighlighted(container, text, query) {
     container.textContent = raw;
     return;
   }
-  const escaped = tokens.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  const re = new RegExp(`(${escaped.join('|')})`, 'gi');
-  const parts = raw.split(re);
-  for (let i = 0; i < parts.length; i++) {
-    if (!parts[i]) continue;
-    if (i % 2 === 1) {
-      const b = document.createElement('b');
-      b.textContent = parts[i];
-      container.appendChild(b);
-    } else {
-      container.appendChild(document.createTextNode(parts[i]));
-    }
-  }
-}
 
-// Bereinigte Such-URL ohne zufällige Tracking-Parameter (z. B. sca_esv, ved, ei)
-function getSearchableUrlText(url) {
-  try {
-    const u = new URL(url);
-    const host = u.hostname.replace(/^www\./, '');
-    let path = u.pathname === '/' ? '' : u.pathname;
-    try { path = decodeURIComponent(path); } catch (_) {}
-    const keepParams = ['q', 'search_query', 'k', 'term', 'v', 'tab', 'id'];
-    const meaningful = [];
-    for (const [k, v] of u.searchParams.entries()) {
-      if (keepParams.includes(k.toLowerCase())) meaningful.push(v);
+  const escaped = tokens.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  // Bei kurzen 1-2-Zeichen-Eingaben wie Chrome nur am Wort-/Pfad-Anfang fett markieren
+  const shortOnly = tokens.every((t) => t.length <= 2);
+  const re = shortOnly
+    ? new RegExp(`(^|[\\s/.\\-_:|(\\[@])(${escaped.join('|')})`, 'gi')
+    : new RegExp(`(${escaped.join('|')})`, 'gi');
+
+  let lastIdx = 0;
+  let match;
+  while ((match = re.exec(raw)) !== null) {
+    const prefix = shortOnly ? match[1] : '';
+    const hit = shortOnly ? match[2] : match[1];
+    const hitStart = match.index + prefix.length;
+    if (hitStart > lastIdx) {
+      container.appendChild(document.createTextNode(raw.slice(lastIdx, hitStart)));
     }
-    return `${host}${path} ${meaningful.join(' ')}`.toLowerCase();
-  } catch {
-    return String(url || '').toLowerCase();
+    const b = document.createElement('b');
+    b.textContent = hit;
+    container.appendChild(b);
+    lastIdx = hitStart + hit.length;
+  }
+  if (lastIdx < raw.length) {
+    container.appendChild(document.createTextNode(raw.slice(lastIdx)));
   }
 }
 
 function findMatchingParked(query) {
   const qLower = query.trim().toLowerCase();
   if (!qLower) return [];
-
-  // Dynamisches Limit: 1–2 Zeichen -> max. 3; 3–4 Zeichen -> max. 5; 5+ Zeichen -> bis zu 8
-  const limit = qLower.length <= 2 ? 3 : qLower.length <= 4 ? 5 : 8;
-
-  // Exakt dieselbe universelle Chrome-Matching-Regel (ignoriert Windows-Ordner C:/Users/adoma/, UUIDs & Tracking-Hashes!)
+  const limit = qLower.length <= 2 ? 3 : qLower.length <= 4 ? 5 : 6;
   const scored = parkedTabs
     .map((item) => ({ item, tier: getChromeMatchTier(item.url, item.title, qLower) }))
     .filter((x) => x.tier > 0)
     .sort((a, b) => a.tier - b.tier);
-
   return scored.slice(0, limit).map((x) => x.item);
 }
 
@@ -813,7 +787,7 @@ async function executeResult(res) {
 function updateSearchLeadingIcon(primarySite) {
   const svg = $('searchIconSvg');
   const fav = $('searchIconFav');
-  if (primarySite && !activeSiteSearch) {
+  if (primarySite) {
     fav.src = getFavicon(primarySite.url);
     fav.classList.remove('hidden');
     svg.classList.add('hidden');
@@ -825,7 +799,7 @@ function updateSearchLeadingIcon(primarySite) {
 
 function applyInlineAutocomplete(primarySite) {
   const input = $('searchInput');
-  if (!primarySite || activeSiteSearch || !typedQuery || /\s/.test(typedQuery)) return;
+  if (!primarySite || !typedQuery || /\s/.test(typedQuery)) return;
   const label = primarySite.label || '';
   if (
     label.length > typedQuery.length &&
@@ -839,138 +813,17 @@ function applyInlineAutocomplete(primarySite) {
   }
 }
 
-function setSiteSearch(site) {
-  activeSiteSearch = site;
-  const chip = $('siteSearchChip');
-  const input = $('searchInput');
-  if (site) {
-    $('siteChipIcon').src = getFavicon(site.url);
-    $('siteChipLabel').textContent = `In ${site.name} suchen`;
-    chip.classList.remove('hidden');
-    input.placeholder = `Auf ${site.name} suchen…`;
-  } else {
-    chip.classList.add('hidden');
-    input.placeholder = 'Website, Tab-Parkplatz oder Google durchsuchen…';
-  }
-}
-
-$('btnClearSiteChip').addEventListener('click', () => {
-  setSiteSearch(null);
-  renderSearchResults();
-  $('searchInput').focus();
-});
-
 function renderSearchResults(allowAutocomplete = false) {
-  const raw = activeSiteSearch ? $('searchInput').value : typedQuery;
-  const q = raw.trim();
+  const q = typedQuery.trim();
   const panel = $('resultsPanel');
-  $('btnClearSearch').classList.toggle('hidden', $('searchInput').value.length === 0 && !activeSiteSearch);
+  $('btnClearSearch').classList.toggle('hidden', $('searchInput').value.length === 0);
 
-  if (!q && !activeSiteSearch) {
+  if (!q) {
     updateSearchLeadingIcon(null);
     switchPillFocused = false;
     hideResultsPanel();
     flatResults = [];
     selectedIndex = 0;
-    return;
-  }
-
-  // Sonderfall: Aktive Seiten-Suche (z. B. "youtube" + Leertaste -> "In YouTube suchen")
-  if (activeSiteSearch) {
-    const targetUrl = q
-      ? `${activeSiteSearch.searchUrl}${encodeURIComponent(q)}`
-      : activeSiteSearch.url;
-    const parkedOnSite = parkedTabs
-      .filter((item) => {
-        const clean = formatCleanLink(item.url, 220).toLowerCase();
-        if (!clean.includes(activeSiteSearch.host)) return false;
-        if (!q) return true;
-        return clean.includes(q.toLowerCase()) || (item.title || '').toLowerCase().includes(q.toLowerCase());
-      })
-      .slice(0, 4);
-
-    flatResults = [];
-    ensureResultsStructure();
-    resultsItemsEl.innerHTML = '';
-
-    const addSiteGroup = (label, isPark, items) => {
-      const group = document.createElement('div');
-      group.className = 'res-group';
-      const head = document.createElement('div');
-      head.className = `res-group-label${isPark ? ' park-label' : ''}`;
-      head.textContent = label;
-      group.appendChild(head);
-      for (const item of items) {
-        const idx = flatResults.length;
-        flatResults.push(item);
-        const row = document.createElement('div');
-        row.className = `res-item${idx === selectedIndex ? ' selected' : ''}`;
-        row.dataset.index = String(idx);
-        const iconBox = document.createElement('div');
-        iconBox.className = `res-icon ${item.kind}`;
-        const img = document.createElement('img');
-        img.src = item.iconImg;
-        img.onerror = () => { img.src = 'icons/icon48.png'; };
-        iconBox.appendChild(img);
-        const textWrap = document.createElement('div');
-        textWrap.className = 'res-text';
-        const prim = document.createElement('div');
-        prim.className = 'res-primary';
-        prim.textContent = item.primary;
-        textWrap.appendChild(prim);
-        if (item.secondary) {
-          const sec = document.createElement('div');
-          sec.className = 'res-secondary';
-          sec.textContent = item.secondary;
-          textWrap.appendChild(sec);
-        }
-        const badge = document.createElement('span');
-        badge.className = `res-badge${isPark ? ' park' : ''}`;
-        badge.textContent = item.badge;
-        row.appendChild(iconBox);
-        row.appendChild(textWrap);
-        row.appendChild(badge);
-        row.addEventListener('pointerenter', () => {
-          selectedIndex = idx;
-          updateSelectedHighlight(true);
-        });
-        row.addEventListener('click', () => executeResult(item));
-        group.appendChild(row);
-      }
-      resultsItemsEl.appendChild(group);
-    };
-
-    addSiteGroup(`Suche auf ${activeSiteSearch.name}`, false, [
-      {
-        kind: 'site',
-        primary: q ? `${q}` : `${activeSiteSearch.name} öffnen`,
-        secondary: q ? `Direkt auf ${activeSiteSearch.host} suchen` : activeSiteSearch.host,
-        url: targetUrl,
-        iconImg: getFavicon(activeSiteSearch.url),
-        badge: activeSiteSearch.name
-      }
-    ]);
-
-    if (parkedOnSite.length > 0) {
-      addSiteGroup(
-        `Geparkt auf ${activeSiteSearch.name} (${parkedOnSite.length})`,
-        true,
-        parkedOnSite.map((m) => ({
-          kind: 'parked',
-          item: m,
-          primary: formatCleanLink(m.url, 62),
-          secondary: `${m.title || ''} · ${formatRelativeTime(m.parkedAt)}`,
-          url: m.url,
-          iconImg: m.favIconUrl || getFavicon(m.url),
-          badge: 'Holen'
-        }))
-      );
-    }
-
-    if (selectedIndex >= flatResults.length) selectedIndex = 0;
-    const wasAlreadyOpen = panelOpen;
-    showResultsPanel();
-    updateSelectedHighlight(wasAlreadyOpen);
     return;
   }
 
@@ -980,284 +833,227 @@ function renderSearchResults(allowAutocomplete = false) {
 
   const parkedMatches = findMatchingParked(q);
   const googleUrl = `https://www.google.com/search?q=${encodeURIComponent(q)}`;
+  const qLower = q.toLowerCase();
 
-  flatResults = [];
-  ensureResultsStructure();
-  resultsItemsEl.innerHTML = '';
+  const seenUrls = new Set();
+  const seenSearchTerms = new Set();
+  const rows = [];
 
-  const buildGroup = (label, isPark, items) => {
-    const group = document.createElement('div');
-    group.className = 'res-group';
-
-    const head = document.createElement('div');
-    head.className = `res-group-label${isPark ? ' park-label' : ''}`;
-    head.textContent = label;
-    group.appendChild(head);
-
-    for (const item of items) {
-      const idx = flatResults.length;
-      flatResults.push(item);
-
-      const row = document.createElement('div');
-      row.className = `res-item${item.compact ? ' compact' : ''}${idx === selectedIndex ? ' selected' : ''}`;
-      row.dataset.index = String(idx);
-
-      const iconBox = document.createElement('div');
-      iconBox.className = `res-icon ${item.kind}`;
-      if (item.iconImg) {
-        const img = document.createElement('img');
-        img.src = item.iconImg;
-        img.onerror = () => { img.src = 'icons/icon48.png'; };
-        iconBox.appendChild(img);
-      } else {
-        iconBox.innerHTML = item.iconSvg;
-      }
-
-      const textWrap = document.createElement('div');
-      textWrap.className = 'res-text';
-
-      const prim = document.createElement('span');
-      prim.className = 'res-primary';
-      appendHighlighted(prim, item.primary, q);
-      textWrap.appendChild(prim);
-
-      if (item.inlineLink) {
-        const sep = document.createElement('span');
-        sep.className = 'res-sep';
-        sep.textContent = '–';
-        const linkEl = document.createElement('span');
-        linkEl.className = 'res-link';
-        appendHighlighted(linkEl, item.inlineLink, q);
-        textWrap.appendChild(sep);
-        textWrap.appendChild(linkEl);
-      } else if (item.inlineMeta) {
-        const sep = document.createElement('span');
-        sep.className = 'res-sep';
-        sep.textContent = '–';
-        const metaEl = document.createElement('span');
-        metaEl.className = 'res-meta-dim';
-        metaEl.textContent = item.inlineMeta;
-        textWrap.appendChild(sep);
-        textWrap.appendChild(metaEl);
-      }
-
-      row.appendChild(iconBox);
-      row.appendChild(textWrap);
-
-      // Falls Zeile 1 bereits in einem anderen Tab offen ist: eigener "Zu diesem Tab wechseln"-Button (Tab-Taste!)
-      if (item.switchTab) {
-        const swBtn = document.createElement('button');
-        swBtn.type = 'button';
-        swBtn.className = `switch-tab-pill${idx === selectedIndex && switchPillFocused ? ' focused' : ''}`;
-        swBtn.dataset.switchFor = String(idx);
-        swBtn.innerHTML =
-          '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 12h6"/><path d="m13 9 3 3-3 3"/></svg><span>Zu diesem Tab wechseln</span>';
-        swBtn.title = 'Tab drücken oder klicken, um zum offenen Tab zu wechseln';
-        swBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          switchToExistingTab(item.switchTab.id, item.switchTab.windowId);
-        });
-        row.appendChild(swBtn);
-      } else if (item.badge) {
-        const badge = document.createElement('span');
-        badge.className = `res-badge${isPark ? ' park' : ''}`;
-        badge.textContent = item.badge;
-        row.appendChild(badge);
-      }
-
-      row.addEventListener('pointerenter', () => {
-        selectedIndex = idx;
-        switchPillFocused = false;
-        updateSelectedHighlight(true);
-      });
-      row.addEventListener('click', () => executeResult(item));
-
-      group.appendChild(row);
-    }
-
-    resultsItemsEl.appendChild(group);
-  };
-
-  // 1) Standard-Website (einzeilig wie Chrome: "YouTube – youtube.com [Zu diesem Tab wechseln]")
+  // 1) Zeile 1 – Exakt wie Chrome (Website mit echtem Seitentitel ODER direkte Google-Suche)
   if (primarySite) {
     const existingOpen = findOpenTabForUrl(primarySite.url);
-    buildGroup('Website', false, [
-      {
-        kind: 'site',
-        compact: true,
-        primary: primarySite.name || primarySite.label,
-        inlineLink: primarySite.name !== primarySite.label ? primarySite.label : '',
-        url: primarySite.url,
-        iconImg: existingOpen?.favIconUrl || getFavicon(primarySite.url),
-        badge: existingOpen ? '' : 'Öffnen',
-        switchTab: existingOpen ? { id: existingOpen.id, windowId: existingOpen.windowId } : null
-      }
-    ]);
-  }
-
-  // 2) Aus deinem Tab-Parkplatz (immer direkt oben unter Website, einzeilig + Ablauf-Countdown!)
-  if (parkedMatches.length > 0) {
-    buildGroup(
-      `Aus deinem Tab-Parkplatz (${parkedMatches.length})`,
-      true,
-      parkedMatches.map((m) => ({
-        kind: 'parked',
-        compact: true,
-        item: m,
-        primary: formatCleanLink(m.url, 48),
-        inlineMeta: formatExpiryShort(m),
-        url: m.url,
-        iconImg: m.favIconUrl || getFavicon(m.url),
-        badge: 'Holen'
-      }))
-    );
-  }
-
-  // 3) 1:1 wie Chromes Adressleiste: frühere Suchen (🕒), besuchte Top-Seiten (z. B. YouTube Studio, BastiGHG), offene Tabs, Lesezeichen & Google (🔍)
-  const searchSvg = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>';
-  const clockHistorySvg = '<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>';
-
-  const seenUrls = new Set(parkedMatches.map((p) => p.url.split('#')[0].replace(/\/$/, '').toLowerCase()));
-  if (primarySite) seenUrls.add(primarySite.url.split('#')[0].replace(/\/$/, '').toLowerCase());
-
-  const chromeUnifiedItems = [];
-
-  // a) Frühere eigene Suchen mit Uhr-Symbol (🕒) – z. B. "yt to mp3 player – Google-Suche"
-  const pastSearchList = historySearches.filter((s) => s.toLowerCase() !== q.toLowerCase()).slice(0, 2);
-  const pastLowerSet = new Set([q.toLowerCase(), ...pastSearchList.map((s) => s.toLowerCase())]);
-  for (const term of pastSearchList) {
-    chromeUnifiedItems.push({
-      kind: 'history-search',
-      compact: true,
-      primary: term,
-      inlineMeta: 'Google-Suche',
-      url: `https://www.google.com/search?q=${encodeURIComponent(term)}`,
-      iconSvg: clockHistorySvg,
-      badge: ''
+    seenUrls.add(normalizeUrlKey(primarySite.url));
+    rows.push({
+      kind: 'site',
+      primary: primarySite.name || primarySite.label,
+      inlineLink: primarySite.name !== primarySite.label ? primarySite.label : '',
+      url: primarySite.url,
+      iconImg: existingOpen?.favIconUrl || getFavicon(primarySite.url),
+      switchTab: existingOpen ? { id: existingOpen.id, windowId: existingOpen.windowId } : null
     });
-  }
-
-  // b) Passende offene Tabs (mit strengem Chrome-Matching!) & Verlauf (kompakt, max. 4-5 Treffer wie in Chrome)
-  const qLower = q.toLowerCase();
-  const matchingOpenTabs = openTabs
-    .filter((t) => {
-      const key = t.url.split('#')[0].replace(/\/$/, '').toLowerCase();
-      if (seenUrls.has(key)) return false;
-      return matchesChromeQuery(t.url, t.title, qLower);
-    })
-    .slice(0, 1);
-
-  for (const t of matchingOpenTabs) {
-    seenUrls.add(t.url.split('#')[0].replace(/\/$/, '').toLowerCase());
-    chromeUnifiedItems.push({
-      kind: 'switch-tab',
-      compact: true,
-      tabId: t.id,
-      windowId: t.windowId,
-      primary: t.title || formatCleanLink(t.url, 40),
-      inlineLink: formatCleanLink(t.url, 42),
-      url: t.url,
-      iconImg: t.favIconUrl || getFavicon(t.url),
-      badge: 'Zu Tab wechseln'
-    });
-  }
-
-  // Verlauf-Treffer vor offenen/Lesezeichen-Lärm, max. 5 relevante Chrome-Zeilen (exakt wie Chromes Adressleiste!)
-  let histCount = 0;
-  for (const h of historyPages) {
-    if (histCount >= 5) break;
-    const key = h.url.split('#')[0].replace(/\/$/, '').toLowerCase();
-    if (seenUrls.has(key)) continue;
-    seenUrls.add(key);
-    histCount++;
-    chromeUnifiedItems.push({
-      kind: 'history',
-      compact: true,
-      primary: h.title || formatCleanLink(h.url, 44),
-      inlineLink: formatCleanLink(h.url, 44),
-      url: h.url,
-      iconImg: getFavicon(h.url),
-      badge: ''
-    });
-  }
-
-  let bmCount = 0;
-  for (const bm of bookmarkMatches) {
-    if (bmCount >= 2 || chromeUnifiedItems.length >= 8) break;
-    const key = bm.url.split('#')[0].replace(/\/$/, '').toLowerCase();
-    if (seenUrls.has(key)) continue;
-    seenUrls.add(key);
-    bmCount++;
-    chromeUnifiedItems.push({
-      kind: 'history',
-      compact: true,
-      primary: bm.title || formatCleanLink(bm.url, 44),
-      inlineLink: formatCleanLink(bm.url, 44),
-      url: bm.url,
-      iconImg: getFavicon(bm.url),
-      badge: '★'
-    });
-  }
-
-  // c) Google-Suche & Live-Google-Vorschläge (kompakt begrenzt, damit die ganze Liste wie bei Chrome auf 1 Blick passt)
-  chromeUnifiedItems.push({
-    kind: 'google',
-    compact: true,
-    primary: q,
-    inlineMeta: 'Google-Suche',
-    url: googleUrl,
-    iconSvg: searchSvg,
-    badge: ''
-  });
-
-  const liveLimit = Math.max(1, 8 - chromeUnifiedItems.length);
-  const liveList = googleSuggestions.filter((s) => !pastLowerSet.has(s.toLowerCase())).slice(0, liveLimit);
-  for (const suggestion of liveList) {
-    chromeUnifiedItems.push({
+  } else {
+    seenSearchTerms.add(qLower);
+    rows.push({
       kind: 'google',
-      compact: true,
+      primary: q,
+      inlineMeta: 'Google-Suche',
+      url: googleUrl,
+      iconSvg: SEARCH_SVG
+    });
+  }
+
+  // 2) Direkt unter Zeile 1: Passende Tabs aus dem Parkplatz (einziges Extra über Chrome hinaus!)
+  for (const m of parkedMatches) {
+    seenUrls.add(normalizeUrlKey(m.url));
+    rows.push({
+      kind: 'parked',
+      item: m,
+      primary: formatCleanLink(m.url, 56),
+      inlineMeta: formatExpiryShort(m),
+      url: m.url,
+      iconImg: m.favIconUrl || getFavicon(m.url),
+      isParked: true
+    });
+  }
+
+  // 3) Einheitliche Chrome-Omnibox-Liste (Verlauf + Lesezeichen + frühere Suchen nach 1:1 Chrome-Score)
+  const MAX_CHROME_ROWS = 8;
+  let chromeRowsCount = 1; // Zeile 1 zählt bereits
+
+  for (const item of unifiedChromeItems) {
+    if (chromeRowsCount >= MAX_CHROME_ROWS) break;
+
+    if (item.kind === 'history-search') {
+      const sKey = item.term.toLowerCase();
+      if (seenSearchTerms.has(sKey)) continue;
+      seenSearchTerms.add(sKey);
+      chromeRowsCount++;
+      rows.push({
+        kind: 'history-search',
+        primary: item.term,
+        inlineMeta: 'Google-Suche',
+        url: item.url,
+        iconSvg: CLOCK_SVG,
+        switchTab: item.switchTab || null
+      });
+    } else {
+      const uKey = normalizeUrlKey(item.url);
+      if (seenUrls.has(uKey)) continue;
+      seenUrls.add(uKey);
+      const existingOpen = findOpenTabForUrl(item.url);
+      chromeRowsCount++;
+      rows.push({
+        kind: 'history',
+        primary: item.title || formatCleanLink(item.url, 50),
+        inlineLink: formatCleanLink(item.url, 54),
+        url: item.url,
+        iconImg: existingOpen?.favIconUrl || getFavicon(item.url),
+        switchTab: existingOpen ? { id: existingOpen.id, windowId: existingOpen.windowId } : null
+      });
+    }
+  }
+
+  // 4) Google-Suche & Live-Vorschläge füllen die restlichen Plätze bis exakt 8 Chrome-Zeilen auf (wie Chrome!)
+  if (primarySite && chromeRowsCount < MAX_CHROME_ROWS && !seenSearchTerms.has(qLower)) {
+    seenSearchTerms.add(qLower);
+    chromeRowsCount++;
+    rows.push({
+      kind: 'google',
+      primary: q,
+      inlineMeta: 'Google-Suche',
+      url: googleUrl,
+      iconSvg: SEARCH_SVG
+    });
+  }
+
+  for (const suggestion of googleSuggestions) {
+    if (chromeRowsCount >= MAX_CHROME_ROWS) break;
+    const sKey = suggestion.toLowerCase();
+    if (seenSearchTerms.has(sKey)) continue;
+    seenSearchTerms.add(sKey);
+    chromeRowsCount++;
+    rows.push({
+      kind: 'google',
       primary: suggestion,
       inlineMeta: '',
       url: `https://www.google.com/search?q=${encodeURIComponent(suggestion)}`,
-      iconSvg: searchSvg,
-      badge: ''
+      iconSvg: SEARCH_SVG
     });
   }
 
-  buildGroup('Verlauf & Google', false, chromeUnifiedItems);
-
+  // DOM rendern – 1:1 flache, saubere Chrome-Zeilen ohne überflüssige Überschriften oder Extra-Buttons
+  flatResults = rows;
   if (selectedIndex >= flatResults.length) selectedIndex = 0;
-  const wasAlreadyOpen = panelOpen;
+
+  panel.innerHTML = '';
+
+  rows.forEach((item, idx) => {
+    const row = document.createElement('div');
+    row.className = `omni-row${item.isParked ? ' is-parked' : ''}${idx === selectedIndex ? ' selected' : ''}`;
+    row.dataset.index = String(idx);
+    row.setAttribute('role', 'option');
+    row.setAttribute('aria-selected', String(idx === selectedIndex));
+
+    const iconWrap = document.createElement('div');
+    iconWrap.className = 'omni-icon';
+    if (item.iconImg) {
+      const img = document.createElement('img');
+      img.src = item.iconImg;
+      img.alt = '';
+      img.onerror = () => { img.src = 'icons/icon48.png'; };
+      iconWrap.appendChild(img);
+    } else {
+      iconWrap.innerHTML = item.iconSvg;
+    }
+
+    const content = document.createElement('div');
+    content.className = 'omni-content';
+
+    const prim = document.createElement('span');
+    prim.className = 'omni-primary';
+    appendHighlighted(prim, item.primary, q);
+    content.appendChild(prim);
+
+    if (item.isParked) {
+      const parkTag = document.createElement('span');
+      parkTag.className = 'park-inline-tag';
+      parkTag.innerHTML = `${PARK_SVG}<span>Parkplatz</span>`;
+      content.appendChild(parkTag);
+
+      if (item.inlineMeta) {
+        const sep = document.createElement('span');
+        sep.className = 'omni-sep';
+        sep.textContent = '–';
+        const metaEl = document.createElement('span');
+        metaEl.className = 'omni-meta';
+        metaEl.textContent = item.inlineMeta;
+        content.appendChild(sep);
+        content.appendChild(metaEl);
+      }
+    } else if (item.inlineLink) {
+      const sep = document.createElement('span');
+      sep.className = 'omni-sep';
+      sep.textContent = '-';
+      const linkEl = document.createElement('span');
+      linkEl.className = 'omni-link';
+      appendHighlighted(linkEl, item.inlineLink, q);
+      content.appendChild(sep);
+      content.appendChild(linkEl);
+    } else if (item.inlineMeta) {
+      const sep = document.createElement('span');
+      sep.className = 'omni-sep';
+      sep.textContent = '-';
+      const metaEl = document.createElement('span');
+      metaEl.className = 'omni-meta';
+      metaEl.textContent = item.inlineMeta;
+      content.appendChild(sep);
+      content.appendChild(metaEl);
+    }
+
+    // Inline "Zu diesem Tab wechseln"-Pille direkt neben dem Text – 1:1 wie in Chrome!
+    if (item.switchTab) {
+      const swBtn = document.createElement('button');
+      swBtn.type = 'button';
+      swBtn.className = `switch-tab-pill${idx === selectedIndex && switchPillFocused ? ' focused' : ''}`;
+      swBtn.dataset.switchFor = String(idx);
+      swBtn.innerHTML = `${SWITCH_SVG}<span>Zu diesem Tab wechseln</span>`;
+      swBtn.title = 'Tab drücken oder klicken, um zum offenen Tab zu wechseln';
+      swBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        switchToExistingTab(item.switchTab.id, item.switchTab.windowId);
+      });
+      content.appendChild(swBtn);
+    }
+
+    row.appendChild(iconWrap);
+    row.appendChild(content);
+
+    row.addEventListener('pointerenter', () => {
+      selectedIndex = idx;
+      switchPillFocused = false;
+      updateSelectedHighlight();
+    });
+    row.addEventListener('click', () => executeResult(item));
+
+    panel.appendChild(row);
+  });
+
   showResultsPanel();
-  updateSelectedHighlight(wasAlreadyOpen);
 }
 
-function updateSelectedHighlight(animate = true) {
-  let activeRow = null;
-  document.querySelectorAll('.res-item').forEach((el) => {
+function updateSelectedHighlight() {
+  document.querySelectorAll('.omni-row').forEach((el) => {
     const isSel = Number(el.dataset.index) === selectedIndex;
     el.classList.toggle('selected', isSel);
-    if (isSel) activeRow = el;
+    el.setAttribute('aria-selected', String(isSel));
   });
   document.querySelectorAll('.switch-tab-pill').forEach((btn) => {
     const isBtnFocused = switchPillFocused && Number(btn.dataset.switchFor) === selectedIndex;
     btn.classList.toggle('focused', isBtnFocused);
   });
-
-  if (activeRow && selectionPillEl) {
-    const inner = selectionPillEl.parentElement;
-    const top = activeRow.getBoundingClientRect().top - inner.getBoundingClientRect().top;
-    const height = activeRow.offsetHeight;
-    selectionPillEl.classList.add('active');
-    if (animate) {
-      selTopSpring.to(top, { dampingRatio: 1.0, response: 0.2 });
-      selHeightSpring.to(height, { dampingRatio: 1.0, response: 0.2 });
-    } else {
-      selTopSpring.set(top);
-      selHeightSpring.set(height);
-    }
-  }
 }
+
+// ---------- Schnellzugriffe & Parkplatz-Vorschau ----------
 
 function renderShortcuts() {
   const grid = $('shortcutsGrid');
@@ -1273,6 +1069,7 @@ function renderShortcuts() {
     icon.className = 'sc-icon';
     const img = document.createElement('img');
     img.src = getFavicon(sc.url);
+    img.alt = '';
     img.onerror = () => { img.src = 'icons/icon48.png'; };
     icon.appendChild(img);
 
@@ -1311,14 +1108,16 @@ function renderShortcuts() {
   addTile.className = 'sc-tile';
   addTile.type = 'button';
   addTile.innerHTML = '<div class="sc-icon add">+</div><span class="sc-name">Hinzufügen</span>';
-  addTile.onclick = (e) => openShortcutModal(e.currentTarget);
+  addTile.onclick = () => openShortcutModal();
   grid.appendChild(addTile);
 }
 
 function renderRecentParked() {
-  $('parkCount').textContent = parkedTabs.length;
+  const cnt = $('parkCount');
+  if (cnt) cnt.textContent = parkedTabs.length;
   const sec = $('recentParkedSection');
   const list = $('recentParkedList');
+  if (!sec || !list) return;
 
   if (parkedTabs.length === 0) {
     sec.classList.add('hidden');
@@ -1334,6 +1133,7 @@ function renderRecentParked() {
 
     const fav = document.createElement('img');
     fav.src = item.favIconUrl || getFavicon(item.url);
+    fav.alt = '';
     fav.onerror = () => { fav.src = 'icons/icon48.png'; };
 
     const meta = document.createElement('div');
@@ -1377,16 +1177,12 @@ $('searchInput').addEventListener('input', (e) => {
   if (!q) {
     googleSuggestions = [];
     googleSuggestQuery = '';
-    historyPages = [];
-    historySearches = [];
-    bookmarkMatches = [];
+    unifiedChromeItems = [];
     historyQuery = '';
   } else {
-    // 0ms Sofort-Abfrage aus vorgeladenem Chrome-Verlauf & Lesezeichen!
     queryLocalCacheInstant(q);
   }
 
-  // Inline-Autocomplete nur beim Vorwärtstippen am Ende des Feldes (nie gegen Backspace kämpfen!)
   renderSearchResults(!isDelete && atEnd);
 
   if (q.length >= 1) {
@@ -1394,7 +1190,7 @@ $('searchInput').addEventListener('input', (e) => {
   }
   clearTimeout(suggestTimer);
   if (q.length >= 1) {
-    suggestTimer = setTimeout(() => fetchGoogleSuggestions(q), 60);
+    suggestTimer = setTimeout(() => fetchGoogleSuggestions(q), 65);
   }
 });
 
@@ -1409,51 +1205,24 @@ document.addEventListener('click', (e) => {
 });
 
 $('searchInput').addEventListener('keydown', (e) => {
-  // "youtube" + Leertaste -> Site-Search-Chip aktivieren ("In YouTube suchen")
-  if (e.key === ' ' && !activeSiteSearch) {
-    const word = typedQuery.trim().toLowerCase();
-    const matchedSite = KNOWN_SITES.find(
-      (s) => s.searchUrl && (s.triggers?.includes(word) || s.host === word)
-    );
-    if (matchedSite) {
-      e.preventDefault();
-      $('searchInput').value = '';
-      typedQuery = '';
-      selectedIndex = 0;
-      switchPillFocused = false;
-      setSiteSearch(matchedSite);
-      renderSearchResults(false);
-      return;
-    }
-  }
-
-  // Backspace bei leerem Feld entfernt den Site-Search-Chip wieder
-  if (e.key === 'Backspace' && activeSiteSearch && $('searchInput').value === '') {
-    e.preventDefault();
-    setSiteSearch(null);
-    renderSearchResults(false);
-    return;
-  }
-
   if (e.key === 'Escape') {
     $('searchInput').value = '';
     typedQuery = '';
     switchPillFocused = false;
-    setSiteSearch(null);
     renderSearchResults(false);
     return;
   }
   if (flatResults.length === 0) return;
 
-  // Tab: Wenn auf Zeile 1 ein "Zu diesem Tab wechseln"-Button ist, fokussiert 1x Tab ihn (Enter wechselt sofort & schließt neuen Tab!),
-  // ein weiterer Tab geht weiter nach unten durch alle Vorschläge – 1:1 wie in Chrome!
+  // Tab: Fokus auf "Zu diesem Tab wechseln" falls vorhanden (Enter wechselt sofort & schließt neuen Tab),
+  // sonst weiter zur nächsten Zeile – 1:1 wie in Chrome!
   if (e.key === 'Tab') {
     e.preventDefault();
     const curItem = flatResults[selectedIndex];
     if (!e.shiftKey) {
       if (curItem?.switchTab && !switchPillFocused) {
         switchPillFocused = true;
-        updateSelectedHighlight(true);
+        updateSelectedHighlight();
         return;
       }
       switchPillFocused = false;
@@ -1461,7 +1230,7 @@ $('searchInput').addEventListener('keydown', (e) => {
     } else {
       if (switchPillFocused) {
         switchPillFocused = false;
-        updateSelectedHighlight(true);
+        updateSelectedHighlight();
         return;
       }
       selectedIndex = (selectedIndex - 1 + flatResults.length) % flatResults.length;
@@ -1469,7 +1238,7 @@ $('searchInput').addEventListener('keydown', (e) => {
         switchPillFocused = true;
       }
     }
-    updateSelectedHighlight(true);
+    updateSelectedHighlight();
     return;
   }
 
@@ -1477,12 +1246,12 @@ $('searchInput').addEventListener('keydown', (e) => {
     e.preventDefault();
     switchPillFocused = false;
     selectedIndex = (selectedIndex + 1) % flatResults.length;
-    updateSelectedHighlight(true);
+    updateSelectedHighlight();
   } else if (e.key === 'ArrowUp') {
     e.preventDefault();
     switchPillFocused = false;
     selectedIndex = (selectedIndex - 1 + flatResults.length) % flatResults.length;
-    updateSelectedHighlight(true);
+    updateSelectedHighlight();
   } else if (e.key === 'Enter') {
     e.preventDefault();
     const cur = flatResults[selectedIndex] || flatResults[0];
@@ -1498,25 +1267,11 @@ $('btnClearSearch').addEventListener('click', () => {
   $('searchInput').value = '';
   typedQuery = '';
   switchPillFocused = false;
-  setSiteSearch(null);
   renderSearchResults(false);
   $('searchInput').focus();
 });
 
-// ---------- Apple Modal Sheet mit Trigger-Verankerung, Push-Back & Drag-to-Dismiss ----------
-
-let modalOpen = false;
-const modalYSpring = new AppleSpring({
-  value: 28,
-  dampingRatio: 1.0,
-  response: 0.32,
-  onUpdate: (y) => {
-    const card = $('modalCard');
-    if (!card) return;
-    const p = Math.max(0, Math.min(1, 1 - Math.max(0, y) / 140));
-    card.style.transform = `translate3d(0, ${y}px, 0) scale(${0.95 + 0.05 * p})`;
-  }
-});
+// ---------- Schnellzugriff-Modal ----------
 
 function validateShortcutForm() {
   const raw = $('scUrl').value.trim();
@@ -1546,100 +1301,21 @@ function validateShortcutForm() {
 
 $('scUrl').addEventListener('input', validateShortcutForm);
 
-function openShortcutModal(triggerEl) {
+function openShortcutModal() {
   const backdrop = $('shortcutModal');
-  const card = $('modalCard');
   $('scName').value = '';
   $('scUrl').value = '';
   validateShortcutForm();
-
-  // Räumliche Verankerung am auslösenden Button (§7 Spatial Consistency)
-  if (triggerEl) {
-    const r = triggerEl.getBoundingClientRect();
-    const ox = Math.round(((r.left + r.width / 2) / window.innerWidth) * 100);
-    const oy = Math.round(((r.top + r.height / 2) / window.innerHeight) * 100);
-    card.style.transformOrigin = `${ox}% ${oy}%`;
-  } else {
-    card.style.transformOrigin = 'center center';
-  }
-
-  modalOpen = true;
   backdrop.classList.remove('hidden');
-  document.body.classList.add('modal-open');
   requestAnimationFrame(() => backdrop.classList.add('open'));
-  modalYSpring.set(36);
-  modalYSpring.to(0, { dampingRatio: 1.0, response: 0.34, onRest: null });
   $('scName').focus();
 }
 
-function closeShortcutModal(velocity = 0) {
-  if (!modalOpen) return;
-  modalOpen = false;
+function closeShortcutModal() {
   const backdrop = $('shortcutModal');
   backdrop.classList.remove('open');
-  document.body.classList.remove('modal-open');
-  modalYSpring.to(140, {
-    velocity,
-    dampingRatio: 1.0,
-    response: 0.26,
-    onRest: () => {
-      if (!modalOpen) backdrop.classList.add('hidden');
-    }
-  });
+  backdrop.classList.add('hidden');
 }
-
-// 1:1 Drag-Down-to-Dismiss am Modal-Sheet mit Rubber-Banding nach oben
-(() => {
-  const card = $('modalCard');
-  let pid = null;
-  let startY = 0;
-  let startVal = 0;
-  let dragging = false;
-  let pts = [];
-
-  card.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('input, button')) return;
-    pid = e.pointerId;
-    card.setPointerCapture(pid);
-    modalYSpring.stop();
-    startY = e.clientY;
-    startVal = modalYSpring.value;
-    dragging = false;
-    pts = [{ y: e.clientY, t: performance.now() }];
-  });
-
-  card.addEventListener('pointermove', (e) => {
-    if (e.pointerId !== pid) return;
-    const dy = e.clientY - startY;
-    if (!dragging && Math.abs(dy) < 6) return;
-    dragging = true;
-    const rawY = startVal + dy;
-    modalYSpring.set(rawY < 0 ? -rubberband(-rawY, 180, 0.45) : rawY);
-    pts.push({ y: e.clientY, t: performance.now() });
-    if (pts.length > 6) pts.shift();
-  });
-
-  const endDrag = (e) => {
-    if (e.pointerId !== pid) return;
-    try { card.releasePointerCapture(pid); } catch (_) {}
-    pid = null;
-    if (!dragging) return;
-    dragging = false;
-    let vel = 0;
-    if (pts.length >= 2) {
-      const dt = (pts[pts.length - 1].t - pts[0].t) / 1000;
-      if (dt > 0.005) vel = (pts[pts.length - 1].y - pts[0].y) / dt;
-    }
-    if (modalYSpring.value + project(vel, 0.992) > 95) {
-      closeShortcutModal(Math.max(vel, 350));
-    } else {
-      modalYSpring.to(0, { velocity: vel, dampingRatio: 0.85, response: 0.32 });
-    }
-  };
-
-  card.addEventListener('pointerup', endDrag);
-  card.addEventListener('pointercancel', endDrag);
-})();
 
 $('shortcutModal').addEventListener('click', (e) => {
   if (e.target === $('shortcutModal')) closeShortcutModal();
@@ -1658,7 +1334,6 @@ $('btnSaveSc').addEventListener('click', async () => {
   renderShortcuts();
 });
 
-// Return bestätigt das Modal-Sheet, Escape schließt es (HIG buttons.md / sheets.md)
 ['scName', 'scUrl'].forEach((id) => {
   $(id).addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
@@ -1680,8 +1355,6 @@ $('btnToggleLayout').addEventListener('click', async () => {
   $('searchInput').focus();
 });
 
-// macOS/Desktop Konvention (settings.md): Strg+, / Cmd+, öffnet Einstellungen;
-// Tippen irgendwo auf der Seite fokussiert direkt das Suchfeld
 document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === ',') {
     e.preventDefault();
@@ -1706,7 +1379,6 @@ $('btnDisableNewTab').addEventListener('click', async () => {
   const resp = await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' });
   const settings = { ...(resp?.settings || {}), customNewTabEnabled: false };
   await chrome.runtime.sendMessage({ type: 'SAVE_SETTINGS', settings });
-  // Aktuellen Tab auf Google weiterleiten; jeder künftige Neue Tab ist wieder 100 % Chrome-Standard!
   const tab = await chrome.tabs.getCurrent();
   if (tab?.id) {
     chrome.tabs.update(tab.id, { url: 'chrome://new-tab-page' }).catch(() => {
@@ -1745,12 +1417,6 @@ chrome.storage.onChanged.addListener((changes, area) => {
   renderRecentParked();
   preloadChromeData();
   await refreshOpenTabs();
-
-  try {
-    const tabs = await chrome.tabs.query({});
-    const frozen = tabs.filter((t) => t.discarded).length;
-    $('statsText').textContent = `${tabs.length} Tabs · ${frozen} eingefroren`;
-  } catch (_) {}
 
   const input = $('searchInput');
   input.focus();

@@ -7,30 +7,22 @@
   <link rel="stylesheet" href="newtab.css">
 </head>
 <body class="layout-top-left">
-  <div class="ambient-bg" aria-hidden="true"></div>
-
-  <!-- Floating Liquid Glass Top Bar (Functional Layer) -->
+  <!-- Dezente Top-Right Links (Parkplatz, Einstellungen, Position) -->
   <header class="top-bar">
-    <div class="glass-pill stats-pill" id="statsPill">
-      <img src="icons/icon48.png" alt="RAM Guard">
-      <span id="statsText">RAM Guard</span>
-      <span class="mini-clock" id="miniClock"></span>
-    </div>
-
     <div class="top-actions">
-      <button type="button" class="glass-pill" id="btnToggleLayout" title="Position der Suchleiste wechseln (Oben links / Zentriert)">
+      <button type="button" class="top-pill" id="btnToggleLayout" title="Position der Suchleiste wechseln (Oben links / Zentriert)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18"/></svg>
         <span id="layoutLabel">Oben links</span>
       </button>
-      <a class="glass-pill" href="parkplatz.html" id="linkParkplatz">
+      <a class="top-pill" href="parkplatz.html" id="linkParkplatz">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
         Parkplatz (<span id="parkCount">0</span>)
       </a>
-      <a class="glass-pill" href="options.html" title="Einstellungen öffnen (Strg+,)">
+      <a class="top-pill" href="options.html" title="Einstellungen öffnen (Strg+,)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         Einstellungen
       </a>
-      <button type="button" class="glass-pill subtle" id="btnDisableNewTab" title="Apple Neuer Tab ausschalten und künftig wieder Chromes Standard-Tab nutzen">
+      <button type="button" class="top-pill subtle" id="btnDisableNewTab" title="Künftig wieder Chromes Standard-Tab nutzen">
         Standard-Tab
       </button>
     </div>
@@ -42,33 +34,32 @@
       <div class="date" id="date"></div>
     </div>
 
-    <!-- Apple Spotlight Liquid-Glass Search + Dynamisch angedocktes Ergebnis-Panel -->
+    <!-- 1:1 Chrome Omnibox: EIN einziger nahtloser Container für Eingabe + Vorschläge -->
     <section class="spotlight-wrap" id="spotlightWrap">
-      <div class="search-glass">
-        <svg id="searchIconSvg" class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-        <img id="searchIconFav" class="search-fav hidden" alt="">
-        <div id="siteSearchChip" class="site-chip hidden">
-          <img id="siteChipIcon" alt="">
-          <span id="siteChipLabel"></span>
-          <button id="btnClearSiteChip" type="button" title="Seiten-Suche beenden (Backspace)" aria-label="Seiten-Suche beenden">✕</button>
+      <div class="omnibox-shell" id="omniboxShell">
+        <div class="omnibox-input-row">
+          <div class="omni-lead-icon">
+            <svg id="searchIconSvg" class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4.2-4.2"/></svg>
+            <img id="searchIconFav" class="search-fav hidden" alt="">
+          </div>
+          <input
+            type="text"
+            id="searchInput"
+            autocomplete="off"
+            spellcheck="false"
+            aria-label="In Google suchen oder URL eingeben"
+            placeholder="In Google suchen oder URL eingeben"
+            autofocus
+          >
+          <button id="btnClearSearch" type="button" class="clear-btn hidden" title="Leeren (Esc)" aria-label="Suchfeld leeren">✕</button>
         </div>
-        <input
-          type="text"
-          id="searchInput"
-          autocomplete="off"
-          spellcheck="false"
-          aria-label="Website, Tab-Parkplatz oder Google durchsuchen"
-          placeholder="Website, Tab-Parkplatz oder Google durchsuchen…"
-          autofocus
-        >
-        <button id="btnClearSearch" type="button" class="clear-btn hidden" title="Leeren (Esc)" aria-label="Suchfeld leeren">✕</button>
-      </div>
 
-      <!-- Dynamisch genau bündig darunter (1. Website → 2. Tab-Parkplatz → 3. Google) -->
-      <div id="resultsPanel" class="results-glass hidden" role="listbox" aria-label="Suchvorschläge"></div>
+        <!-- Nahtlos angedockte 1:1 Chrome-Vorschlagsliste (mit Parkplatz direkt unter Zeile 1) -->
+        <div id="resultsPanel" class="omnibox-results hidden" role="listbox" aria-label="Vorschläge"></div>
+      </div>
     </section>
 
-    <!-- Schnellzugriffe (Clean Content Layer per HIG liquid-glass.md) -->
+    <!-- Schnellzugriffe -->
     <section class="shortcuts-section" id="shortcutsSection" aria-label="Schnellzugriffe">
       <div class="shortcuts-grid" id="shortcutsGrid"></div>
     </section>
@@ -83,10 +74,9 @@
     </section>
   </main>
 
-  <!-- Apple-Sheet zum Hinzufügen eines Schnellzugriffs -->
+  <!-- Schnellzugriff hinzufügen -->
   <div id="shortcutModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-    <div class="modal-glass" id="modalCard">
-      <div class="sheet-grabber" aria-hidden="true"></div>
+    <div class="modal-card" id="modalCard">
       <h2 id="modalTitle">Schnellzugriff hinzufügen</h2>
       <div class="modal-fields">
         <input type="text" id="scName" placeholder="Name (z. B. YouTube)" aria-label="Name des Schnellzugriffs">
@@ -100,13 +90,12 @@
     </div>
   </div>
 
-  <!-- Liquid Glass Undo Toast -->
+  <!-- Undo Toast -->
   <div id="undoToast" class="undo-toast" role="status" aria-live="polite">
     <span id="undoText"></span>
     <button id="btnUndo" type="button" class="undo-btn">Rückgängig</button>
   </div>
 
-  <script src="spring.js"></script>
   <script src="newtab.js"></script>
 </body>
 </html>
