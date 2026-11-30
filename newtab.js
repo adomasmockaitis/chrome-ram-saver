@@ -31,6 +31,10 @@ let parkedTabs = [];
 let shortcuts = [];
 let flatResults = [];
 let selectedIndex = 0;
+let googleSuggestions = [];
+let googleSuggestQuery = '';
+let suggestTimer = null;
+let suggestAbort = null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -61,12 +65,41 @@ function formatCleanLink(url, maxLen = 58) {
   try {
     const u = new URL(url);
     const host = u.hostname.replace(/^www\./, '');
-    const rest = (u.pathname === '/' ? '' : u.pathname) + u.search;
-    const full = host + rest;
+    let rest = (u.pathname === '/' ? '' : u.pathname) + u.search;
+    try { rest = decodeURIComponent(rest); } catch (_) {}
+    const full = host ? host + rest : rest.replace(/^\/+/, '');
     return full.length > maxLen ? full.slice(0, maxLen - 1) + '…' : full;
   } catch {
     return url;
   }
+}
+
+async function fetchGoogleSuggestions(query) {
+  if (suggestAbort) suggestAbort.abort();
+  const q = query.trim();
+  if (!q) {
+    googleSuggestions = [];
+    googleSuggestQuery = '';
+    return;
+  }
+  suggestAbort = new AbortController();
+  try {
+    const resp = await fetch(
+      `https://suggestqueries.google.com/complete/search?client=chrome&hl=de&q=${encodeURIComponent(q)}`,
+      { signal: suggestAbort.signal }
+    );
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const list = Array.isArray(data?.[1]) ? data[1] : [];
+    // Nur anwenden, wenn der Nutzer noch denselben Text im Feld hat
+    if ($('searchInput').value.trim() !== q) return;
+    const qLower = q.toLowerCase();
+    googleSuggestions = list
+      .filter((s) => typeof s === 'string' && s.trim().toLowerCase() !== qLower)
+      .slice(0, 6);
+    googleSuggestQuery = q;
+    renderSearchResults();
+  } catch (_) {}
 }
 
 function getFavicon(url) {
@@ -267,9 +300,9 @@ function renderSearchResults() {
     panel.appendChild(group);
   };
 
-  // Feste Wunsch-Reihenfolge: 1. Standard-Website -> 2. Tab-Parkplatz -> 3. Google-Suche
+  // Feste Wunsch-Reihenfolge: Website -> Tab-Parkplatz -> Google-Suche & Live-Vorschläge
   if (primarySite) {
-    buildGroup('1 · Standard-Website', false, [
+    buildGroup('Website', false, [
       {
         kind: 'site',
         primary: primarySite.label,
@@ -283,7 +316,7 @@ function renderSearchResults() {
 
   if (parkedMatches.length > 0) {
     buildGroup(
-      `2 · Aus deinem Tab-Parkplatz (${parkedMatches.length})`,
+      `Aus deinem Tab-Parkplatz (${parkedMatches.length})`,
       true,
       parkedMatches.map((m) => ({
         kind: 'parked',
@@ -297,16 +330,28 @@ function renderSearchResults() {
     );
   }
 
-  buildGroup('3 · Google-Suche', false, [
+  const searchSvg = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>';
+  const liveList = googleSuggestQuery === q ? googleSuggestions : [];
+  const googleItems = [
     {
       kind: 'google',
       primary: q,
-      secondary: 'Mit Google suchen',
+      secondary: 'Google-Suche',
       url: googleUrl,
-      iconSvg: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>',
+      iconSvg: searchSvg,
       badge: 'Google'
-    }
-  ]);
+    },
+    ...liveList.map((suggestion) => ({
+      kind: 'google',
+      primary: suggestion,
+      secondary: 'Google-Vorschlag',
+      url: `https://www.google.com/search?q=${encodeURIComponent(suggestion)}`,
+      iconSvg: searchSvg,
+      badge: 'Suche'
+    }))
+  ];
+
+  buildGroup('Google-Vorschläge', false, googleItems);
 
   if (selectedIndex >= flatResults.length) selectedIndex = 0;
   updateSelectedHighlight();
@@ -422,7 +467,26 @@ function renderRecentParked() {
 
 $('searchInput').addEventListener('input', () => {
   selectedIndex = 0;
+  const q = $('searchInput').value.trim();
+  if (!q) {
+    googleSuggestions = [];
+    googleSuggestQuery = '';
+  }
   renderSearchResults();
+  clearTimeout(suggestTimer);
+  if (q.length >= 1) {
+    suggestTimer = setTimeout(() => fetchGoogleSuggestions(q), 110);
+  }
+});
+
+$('searchInput').addEventListener('focus', () => {
+  if ($('searchInput').value.trim()) renderSearchResults();
+});
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest?.('#spotlightWrap')) {
+    $('resultsPanel').classList.add('hidden');
+  }
 });
 
 $('searchInput').addEventListener('keydown', (e) => {
