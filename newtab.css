@@ -369,8 +369,9 @@ body.layout-top-left .spotlight-wrap {
   z-index: 50;
   max-height: min(68vh, 520px);
   overflow-y: auto;
-  border-radius: 24px;
-  padding: 8px;
+  overflow-x: hidden;
+  border-radius: 20px;
+  padding: 6px;
   background: rgba(255, 255, 255, 0.88);
   backdrop-filter: blur(38px) saturate(210%);
   -webkit-backdrop-filter: blur(38px) saturate(210%);
@@ -386,18 +387,17 @@ body.layout-top-left .spotlight-wrap {
   position: relative;
 }
 
-/* Spring-driven gliding selection highlight pill */
+/* Persistent spring-driven gliding selection pill (no blink on re-render!) */
 .selection-pill {
   position: absolute;
   left: 0;
   right: 0;
   top: 0;
-  border-radius: 15px;
+  border-radius: 12px;
   background: rgba(0, 122, 255, 0.14);
   pointer-events: none;
   z-index: 0;
   opacity: 0;
-  transition: opacity 120ms ease;
 }
 
 .selection-pill.active {
@@ -426,10 +426,10 @@ body.layout-top-left .spotlight-wrap {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 12px 4px;
-  font-size: 11px;
+  padding: 4px 10px 2px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.055em;
   text-transform: uppercase;
   color: var(--secondary);
 }
@@ -439,8 +439,8 @@ body.layout-top-left .spotlight-wrap {
 }
 
 .res-group + .res-group {
-  margin-top: 6px;
-  padding-top: 6px;
+  margin-top: 4px;
+  padding-top: 4px;
   border-top: 0.5px solid var(--sep);
 }
 
@@ -449,11 +449,15 @@ body.layout-top-left .spotlight-wrap {
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border-radius: 15px;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 12px;
   cursor: pointer;
   transition: transform 100ms ease-out;
+}
+
+.res-item.compact {
+  padding: 5px 10px;
 }
 
 .res-item:active {
@@ -466,9 +470,9 @@ body.layout-top-left .spotlight-wrap {
 }
 
 .res-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
   background: var(--fill);
   display: flex;
   align-items: center;
@@ -478,14 +482,14 @@ body.layout-top-left .spotlight-wrap {
 }
 
 .res-icon img {
-  width: 18px;
-  height: 18px;
-  border-radius: 4px;
+  width: 15px;
+  height: 15px;
+  border-radius: 3px;
 }
 
 .res-icon svg {
-  width: 17px;
-  height: 17px;
+  width: 14px;
+  height: 14px;
   stroke: var(--label);
   fill: none;
   stroke-width: 2;
@@ -504,15 +508,17 @@ body.layout-top-left .spotlight-wrap {
 }
 
 .res-primary {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
+  line-height: 1.25;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .res-secondary {
-  font-size: 12px;
+  font-size: 11px;
+  line-height: 1.2;
   color: var(--secondary);
   white-space: nowrap;
   overflow: hidden;
@@ -521,9 +527,9 @@ body.layout-top-left .spotlight-wrap {
 }
 
 .res-badge {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
-  padding: 4px 10px;
+  padding: 3px 9px;
   border-radius: 999px;
   background: var(--fill);
   color: var(--secondary);

@@ -41,50 +41,97 @@ let suggestAbort = null;
 const $ = (id) => document.getElementById(id);
 const { AppleSpring, project, rubberband } = window.RAMGuardPhysics;
 
-// Interruptible Springs für das Results-Overlay, den gleitenden Auswahl-Balken & das Modal-Sheet
+// Interruptible Springs für das Results-Overlay, sanfte Höhen-Animation, gleitenden Auswahl-Balken & Modal-Sheet
 let panelOpen = false;
+let resultsInnerEl = null;
+let resultsItemsEl = null;
 let selectionPillEl = null;
+
+function ensureResultsStructure() {
+  const panel = $('resultsPanel');
+  if (!resultsInnerEl || !panel.contains(resultsInnerEl)) {
+    panel.innerHTML = '';
+    resultsInnerEl = document.createElement('div');
+    resultsInnerEl.className = 'results-inner';
+    selectionPillEl = document.createElement('div');
+    selectionPillEl.className = 'selection-pill';
+    resultsItemsEl = document.createElement('div');
+    resultsItemsEl.className = 'results-items';
+    resultsInnerEl.appendChild(selectionPillEl);
+    resultsInnerEl.appendChild(resultsItemsEl);
+    panel.appendChild(resultsInnerEl);
+  }
+}
 
 const panelSpring = new AppleSpring({
   value: 0,
   dampingRatio: 1.0,
-  response: 0.26,
+  response: 0.34,
   onUpdate: (p) => {
     const panel = $('resultsPanel');
     if (!panel) return;
     const clamped = Math.max(0, Math.min(1, p));
-    const scale = 0.965 + 0.035 * clamped;
+    const scale = 0.97 + 0.03 * clamped;
     const ty = -8 * (1 - clamped);
     panel.style.transform = `translate3d(0, ${ty}px, 0) scale(${scale})`;
     panel.style.opacity = String(clamped);
   }
 });
 
+// Dynamische, sanfte Höhen-Spring-Animation (wächst & schrumpft fließend statt zu blinken/springen!)
+const panelHeightSpring = new AppleSpring({
+  value: 0,
+  dampingRatio: 1.0,
+  response: 0.38,
+  onUpdate: (h) => {
+    const panel = $('resultsPanel');
+    if (!panel || !panelOpen) return;
+    panel.style.height = `${Math.max(44, Math.round(h))}px`;
+  }
+});
+
 const selTopSpring = new AppleSpring({
   value: 0,
   dampingRatio: 1.0,
-  response: 0.2,
+  response: 0.24,
   onUpdate: (y) => {
     if (selectionPillEl) selectionPillEl.style.transform = `translate3d(0, ${y}px, 0)`;
   }
 });
 
 const selHeightSpring = new AppleSpring({
-  value: 52,
+  value: 38,
   dampingRatio: 1.0,
-  response: 0.2,
+  response: 0.24,
   onUpdate: (h) => {
     if (selectionPillEl) selectionPillEl.style.height = `${Math.max(0, h)}px`;
   }
 });
 
+function animatePanelHeight(immediate = false) {
+  const panel = $('resultsPanel');
+  if (!panel || !resultsInnerEl) return;
+  const maxH = Math.min(window.innerHeight * 0.68, 520);
+  // 12px padding (6px oben + 6px unten) + 2px border
+  const targetH = Math.min(resultsInnerEl.scrollHeight + 14, maxH);
+  if (immediate || panelHeightSpring.value <= 1) {
+    panelHeightSpring.set(targetH);
+  } else {
+    panelHeightSpring.to(targetH, { dampingRatio: 1.0, response: 0.38 });
+  }
+}
+
 function showResultsPanel() {
   const panel = $('resultsPanel');
-  if (!panelOpen) {
+  const wasClosed = !panelOpen;
+  if (wasClosed) {
     panelOpen = true;
     panel.classList.remove('hidden');
   }
-  panelSpring.to(1, { dampingRatio: 1.0, response: 0.26, onRest: null });
+  animatePanelHeight(wasClosed);
+  if (wasClosed) {
+    panelSpring.to(1, { dampingRatio: 1.0, response: 0.34, onRest: null });
+  }
 }
 
 function hideResultsPanel() {
@@ -92,9 +139,13 @@ function hideResultsPanel() {
   panelOpen = false;
   panelSpring.to(0, {
     dampingRatio: 1.0,
-    response: 0.2,
+    response: 0.26,
     onRest: () => {
-      if (!panelOpen) $('resultsPanel').classList.add('hidden');
+      if (!panelOpen) {
+        $('resultsPanel').classList.add('hidden');
+        $('resultsPanel').style.height = '';
+        panelHeightSpring.set(0);
+      }
     }
   });
 }
@@ -257,15 +308,36 @@ function resolvePrimarySite(query) {
   return null;
 }
 
+// Bereinigte Such-URL ohne zufällige Tracking-Parameter (z. B. sca_esv, ved, ei)
+function getSearchableUrlText(url) {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^www\./, '');
+    let path = u.pathname === '/' ? '' : u.pathname;
+    try { path = decodeURIComponent(path); } catch (_) {}
+    const keepParams = ['q', 'search_query', 'k', 'term', 'v', 'tab', 'id'];
+    const meaningful = [];
+    for (const [k, v] of u.searchParams.entries()) {
+      if (keepParams.includes(k.toLowerCase())) meaningful.push(v);
+    }
+    return `${host}${path} ${meaningful.join(' ')}`.toLowerCase();
+  } catch {
+    return String(url || '').toLowerCase();
+  }
+}
+
 function findMatchingParked(query) {
   const q = query.trim().toLowerCase();
   if (!q) return [];
   const tokens = q.split(/\s+/).filter(Boolean);
 
-  // Primär Link/Domain matchen
+  // Dynamisches Limit: 1–2 Zeichen -> max. 3; 3–4 Zeichen -> max. 5; 5+ Zeichen -> bis zu 8
+  const limit = q.length <= 2 ? 3 : q.length <= 4 ? 5 : 8;
+
+  // Primär sauberen Link/Domain matchen (ignoriert Tracking-Hashes wie sca_esv)
   const urlMatches = parkedTabs.filter((item) => {
-    const clean = formatCleanLink(item.url, 220).toLowerCase();
-    return tokens.every((t) => clean.includes(t));
+    const searchable = getSearchableUrlText(item.url);
+    return tokens.every((t) => searchable.includes(t));
   });
 
   // Titel nur ergänzen bei >= 3 Zeichen
@@ -278,7 +350,7 @@ function findMatchingParked(query) {
         })
       : [];
 
-  return [...urlMatches, ...titleMatches].slice(0, 6);
+  return [...urlMatches, ...titleMatches].slice(0, limit);
 }
 
 async function openParkedTab(item, newTab = false) {
@@ -352,13 +424,8 @@ function renderSearchResults() {
       .slice(0, 4);
 
     flatResults = [];
-    panel.innerHTML = '';
-    const inner = document.createElement('div');
-    inner.className = 'results-inner';
-    selectionPillEl = document.createElement('div');
-    selectionPillEl.className = 'selection-pill';
-    inner.appendChild(selectionPillEl);
-    panel.appendChild(inner);
+    ensureResultsStructure();
+    resultsItemsEl.innerHTML = '';
 
     const addSiteGroup = (label, isPark, items) => {
       const group = document.createElement('div');
@@ -384,11 +451,13 @@ function renderSearchResults() {
         const prim = document.createElement('div');
         prim.className = 'res-primary';
         prim.textContent = item.primary;
-        const sec = document.createElement('div');
-        sec.className = 'res-secondary';
-        sec.textContent = item.secondary;
         textWrap.appendChild(prim);
-        textWrap.appendChild(sec);
+        if (item.secondary) {
+          const sec = document.createElement('div');
+          sec.className = 'res-secondary';
+          sec.textContent = item.secondary;
+          textWrap.appendChild(sec);
+        }
         const badge = document.createElement('span');
         badge.className = `res-badge${isPark ? ' park' : ''}`;
         badge.textContent = item.badge;
@@ -402,7 +471,7 @@ function renderSearchResults() {
         row.addEventListener('click', () => executeResult(item));
         group.appendChild(row);
       }
-      inner.appendChild(group);
+      resultsItemsEl.appendChild(group);
     };
 
     addSiteGroup(`Suche auf ${activeSiteSearch.name}`, false, [
@@ -424,17 +493,18 @@ function renderSearchResults() {
           kind: 'parked',
           item: m,
           primary: formatCleanLink(m.url, 62),
-          secondary: `${m.title || ''} · Geparkt ${formatRelativeTime(m.parkedAt)}`,
+          secondary: `${m.title || ''} · ${formatRelativeTime(m.parkedAt)}`,
           url: m.url,
           iconImg: m.favIconUrl || getFavicon(m.url),
-          badge: 'Aus Parkplatz holen'
+          badge: 'Holen'
         }))
       );
     }
 
     if (selectedIndex >= flatResults.length) selectedIndex = 0;
+    const wasAlreadyOpen = panelOpen;
     showResultsPanel();
-    updateSelectedHighlight(false);
+    updateSelectedHighlight(wasAlreadyOpen);
     return;
   }
 
@@ -443,15 +513,8 @@ function renderSearchResults() {
   const googleUrl = `https://www.google.com/search?q=${encodeURIComponent(q)}`;
 
   flatResults = [];
-  panel.innerHTML = '';
-
-  const inner = document.createElement('div');
-  inner.className = 'results-inner';
-
-  selectionPillEl = document.createElement('div');
-  selectionPillEl.className = 'selection-pill';
-  inner.appendChild(selectionPillEl);
-  panel.appendChild(inner);
+  ensureResultsStructure();
+  resultsItemsEl.innerHTML = '';
 
   const buildGroup = (label, isPark, items) => {
     const group = document.createElement('div');
@@ -467,7 +530,7 @@ function renderSearchResults() {
       flatResults.push(item);
 
       const row = document.createElement('div');
-      row.className = `res-item${idx === selectedIndex ? ' selected' : ''}`;
+      row.className = `res-item${item.compact ? ' compact' : ''}${idx === selectedIndex ? ' selected' : ''}`;
       row.dataset.index = String(idx);
 
       const iconBox = document.createElement('div');
@@ -487,13 +550,14 @@ function renderSearchResults() {
       const prim = document.createElement('div');
       prim.className = 'res-primary';
       prim.textContent = item.primary;
-
-      const sec = document.createElement('div');
-      sec.className = 'res-secondary';
-      sec.textContent = item.secondary;
-
       textWrap.appendChild(prim);
-      textWrap.appendChild(sec);
+
+      if (item.secondary) {
+        const sec = document.createElement('div');
+        sec.className = 'res-secondary';
+        sec.textContent = item.secondary;
+        textWrap.appendChild(sec);
+      }
 
       const badge = document.createElement('span');
       badge.className = `res-badge${isPark ? ' park' : ''}`;
@@ -512,7 +576,7 @@ function renderSearchResults() {
       group.appendChild(row);
     }
 
-    inner.appendChild(group);
+    resultsItemsEl.appendChild(group);
   };
 
   // Feste Wunsch-Reihenfolge: Website -> Tab-Parkplatz -> Google-Suche & Live-Vorschläge
@@ -537,29 +601,32 @@ function renderSearchResults() {
         kind: 'parked',
         item: m,
         primary: formatCleanLink(m.url, 62),
-        secondary: `${m.title || ''} · Geparkt ${formatRelativeTime(m.parkedAt)}`,
+        secondary: `${m.title || ''} · ${formatRelativeTime(m.parkedAt)}`,
         url: m.url,
         iconImg: m.favIconUrl || getFavicon(m.url),
-        badge: 'Aus Parkplatz holen'
+        badge: 'Holen'
       }))
     );
   }
 
   const searchSvg = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>';
-  const liveList = googleSuggestQuery === q ? googleSuggestions : [];
+  // Vorherige Google-Vorschläge bleiben weich erhalten, bis die neuen eintreffen -> kein Flackern/Zusammenklappen!
+  const liveList = googleSuggestions.filter((s) => s.toLowerCase() !== q.toLowerCase()).slice(0, 5);
   const googleItems = [
     {
       kind: 'google',
+      compact: true,
       primary: q,
-      secondary: 'Google-Suche',
+      secondary: '',
       url: googleUrl,
       iconSvg: searchSvg,
       badge: 'Google'
     },
     ...liveList.map((suggestion) => ({
       kind: 'google',
+      compact: true,
       primary: suggestion,
-      secondary: 'Google-Vorschlag',
+      secondary: '',
       url: `https://www.google.com/search?q=${encodeURIComponent(suggestion)}`,
       iconSvg: searchSvg,
       badge: 'Suche'
@@ -569,8 +636,9 @@ function renderSearchResults() {
   buildGroup('Google-Vorschläge', false, googleItems);
 
   if (selectedIndex >= flatResults.length) selectedIndex = 0;
+  const wasAlreadyOpen = panelOpen;
   showResultsPanel();
-  updateSelectedHighlight(false);
+  updateSelectedHighlight(wasAlreadyOpen);
 }
 
 function updateSelectedHighlight(animate = true) {
