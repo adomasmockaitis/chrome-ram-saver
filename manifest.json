@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "RAM Guard",
-  "version": "1.6.5",
+  "version": "1.6.6",
   "description": "Spart maximal RAM im Apple Liquid-Glass-Design: 2-Stufen-Hybrid (Einfrieren + Tab-Parkplatz), Adressleisten- & Such-Vorschläge, stiller Duplikat-Schließer, Formularschutz & Ultra-Sparmodus.",
   "icons": {
     "16": "icons/icon16.png",

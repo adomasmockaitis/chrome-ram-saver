@@ -300,54 +300,111 @@ function getLearnedBoost(queryLower, url) {
   return Math.min(entry.clicks, 20) * 60;
 }
 
-// Exakte Wort-/Domain-Anfangs-Prüfung wie Chrome (verhindert "ebay", "udemy", "play", "X und Y" bei "y"!)
-function matchesChromeQuery(url, title, queryLower) {
+// Universelle Chrome-Matching-Klassifizierung (Stufe 0 = kein Treffer, 1 = Domain-Start, 2 = Pfad/Titel-Start, 3 = Volltext bei >=3 Zeichen)
+function getChromeMatchTier(url, title, queryLower) {
   const tokens = queryLower.split(/\s+/).filter(Boolean);
-  if (tokens.length === 0) return false;
-  const searchable = getSearchableUrlText(url);
-  const titleLower = (title || '').toLowerCase();
+  if (tokens.length === 0) return 0;
 
-  if (tokens.length === 1 && tokens[0].length <= 2) {
-    const tok = tokens[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const urlBoundary = new RegExp(`(^|[./\\-_])${tok}`, 'i');
-    const titleStart = new RegExp(`(^|[\\s\\-–—|:(])${tok}`, 'i');
-    // Bei 1-2 Buchstaben muss Domain/Pfad-Segment ODER ein Wortanfang im Titel matchen (nie "ebay" oder "udemy"!)
-    // Einzelne isolierte Buchstaben wie "und Y:" im Titel werden bei 1 Buchstaben ignoriert, wenn URL nicht matcht
-    if (urlBoundary.test(searchable)) return true;
-    if (tokens[0].length === 1) {
-      // Nur echte Wörter mit mind. 2 Buchstaben nach Wortanfang (z. B. "YouTube", nicht "X und Y")
-      return new RegExp(`(^|[\\s\\-–—|:(])${tok}[a-z0-9]`, 'i').test(titleLower);
+  let host = '';
+  let cleanPathSegs = [];
+  let queryValues = [];
+  let isFile = false;
+
+  try {
+    const u = new URL(url);
+    if (u.protocol === 'file:') {
+      isFile = true;
+      let fname = u.pathname.split('/').filter(Boolean).pop() || '';
+      try { fname = decodeURIComponent(fname); } catch (_) {}
+      cleanPathSegs = fname.toLowerCase().split(/[\s._\-]+/).filter(Boolean);
+    } else {
+      host = u.hostname.replace(/^www\./, '').toLowerCase();
+      let path = u.pathname === '/' ? '' : u.pathname;
+      try { path = decodeURIComponent(path); } catch (_) {}
+      // UUIDs und lange Hex-IDs herausfiltern (verhindert z. B. ChatGPT /c/f0f2...-a117 bei "a")
+      const rawSegs = path.toLowerCase().split('/').filter(Boolean);
+      cleanPathSegs = rawSegs
+        .filter((seg) => !/^[0-9a-f]{8}-[0-9a-f-]{12,}$/i.test(seg) && !/^[0-9a-f]{12,}$/i.test(seg))
+        .map((seg) => seg.replace(/^@/, ''));
+      const keepParams = ['q', 'search_query', 'k', 'term', 'tab'];
+      for (const [k, v] of u.searchParams.entries()) {
+        if (keepParams.includes(k.toLowerCase())) queryValues.push(v.toLowerCase());
+      }
     }
-    return titleStart.test(titleLower);
+  } catch (_) {}
+
+  const hostParts = host ? host.split('.') : [];
+  const titleLower = (title || '').trim().toLowerCase();
+
+  // Bei kurzen Eingaben (1-2 Zeichen, 1 Wort): streng wie Chrome für ALLE Buchstaben A-Z!
+  if (tokens.length === 1 && tokens[0].length <= 2) {
+    const tok = tokens[0];
+
+    // Stufe 1 (stärkster Treffer): Domain oder Subdomain-Segment startet mit Eingabe
+    // z. B. "a" -> amazon.de, adomas.com, aistudio.google.com | "y" -> youtube.com, studio.youtube.com
+    if (host && (host.startsWith(tok) || hostParts.some((p) => p.length > 2 && p.startsWith(tok)))) {
+      return 1;
+    }
+
+    // Bei file:// nur den Dateinamen (nie C:/Users/adoma/Downloads!)
+    if (isFile) {
+      if (cleanPathSegs.length > 0 && cleanPathSegs[0].startsWith(tok)) return 2;
+      if (titleLower.startsWith(tok)) return 2;
+      return 0;
+    }
+
+    // Stufe 2: Sauberes Pfad-Segment startet mit Eingabe (z. B. gemini.google.com/u/1/app -> "app", youtube.com/@awesomeworld12 -> "awesomeworld12")
+    if (cleanPathSegs.some((seg) => seg.length >= 2 && seg.startsWith(tok))) {
+      return 2;
+    }
+
+    // Stufe 2b: Allererstes Wort des Seitentitels startet mit Eingabe (z. B. "Awesome World", "BastiGHG", "Amazon.de" – NIE "auf" mitten im Satz oder E-Mail nach "Inbox (29) -")
+    const firstWordMatch = titleLower.match(/^(?:\(\d+\)\s*)?([a-z0-9äöüß]+)/i);
+    if (firstWordMatch && firstWordMatch[1].length >= 2 && firstWordMatch[1].startsWith(tok)) {
+      return 2;
+    }
+
+    return 0;
   }
 
-  return tokens.every((t) => searchable.includes(t) || titleLower.includes(t));
+  // Bei längeren Suchbegriffen (3+ Zeichen oder mehrere Wörter): saubere Volltext-Suche über Host, Pfad, Query & Titel (ohne UUIDs / Windows-Ordner)
+  const hay = `${host} ${cleanPathSegs.join(' ')} ${queryValues.join(' ')} ${titleLower}`;
+  if (!tokens.every((t) => hay.includes(t))) return 0;
+  if (host && host.startsWith(tokens[0])) return 1;
+  return 2;
 }
 
-// Chrome-ähnliche Scoring-Funktion (Learned Shortcuts, Domain-Präfix, getippte URLs, Besuchshäufigkeit, Aktualität)
+function matchesChromeQuery(url, title, queryLower) {
+  return getChromeMatchTier(url, title, queryLower) > 0;
+}
+
+// Universelle Chrome-Scoring-Funktion für ALLE Buchstaben A-Z
 function scoreHistoryItem(item, queryLower) {
+  const tier = getChromeMatchTier(item.url, item.title, queryLower);
   const now = Date.now();
   const ageHours = Math.max(0.1, (now - (item.lastVisitTime || 0)) / 3600000);
-  const recencyBonus = ageHours < 24 ? 40 : ageHours < 168 ? 20 : ageHours < 720 ? 8 : 0;
+  const recencyBonus = ageHours < 24 ? 45 : ageHours < 168 ? 25 : ageHours < 720 ? 10 : 0;
 
+  // Domain-Start (Tier 1) schlägt IMMER bloße Pfad-/Titel-Treffer auf fremden Domains!
   let score =
+    (tier === 1 ? 1000 : tier === 2 ? 320 : 0) +
     getLearnedBoost(queryLower, item.url) +
-    (item.typedCount || 0) * 35 +
-    Math.min(item.visitCount || 1, 80) * 3 +
+    (item.typedCount || 0) * 55 +
+    Math.min(item.visitCount || 1, 60) * 3.5 +
     recencyBonus;
 
   try {
     const u = new URL(item.url);
     const host = u.hostname.replace(/^www\./, '').toLowerCase();
-    if (host.startsWith(queryLower)) score += 130;
-    else if (host.includes('.' + queryLower)) score += 70;
-    if (u.pathname === '/' && !u.search) score += 30;
-    // Kanal-/Profil-Seiten (z. B. youtube.com/@BastiGHG) leicht bevorzugen gegenüber tiefen Studio-Unterseiten
-    if (u.pathname.startsWith('/@')) score += 45;
+    // Exakter Domain-Anfang (amazon.de, adomas.com, aistudio.google.com) noch stärker als Subdomain-Teil
+    if (host.startsWith(queryLower)) score += 260;
+    // Startseite (/) gegenüber tiefen Unterseiten bevorzugen
+    if (u.pathname === '/' && !u.search) score += 80;
+    if (u.pathname.startsWith('/@')) score += 50;
+    // Kurze, saubere Pfade bevorzugen gegenüber langen Parameter-URLs
+    if (u.search.length > 40) score -= 35;
   } catch (_) {}
 
-  const titleLower = (item.title || '').toLowerCase();
-  if (titleLower.startsWith(queryLower)) score += 35;
   return score;
 }
 
@@ -366,7 +423,7 @@ function rankHistorySnapshot(items, query) {
     const pastSearch = extractSearchQueryFromUrl(item.url);
     if (pastSearch) {
       const key = pastSearch.toLowerCase();
-      // Frühere Suche wie Chrome: bei kurzen Eingaben MUSS die Suche damit ANFANGEN (kein "X und Y" bei "y"!)
+      // Frühere Suche wie Chrome: bei kurzen Eingaben MUSS sie damit anfangen
       const searchMatches =
         qLower.length <= 2
           ? key.startsWith(qLower)
@@ -375,52 +432,54 @@ function rankHistorySnapshot(items, query) {
         seenSearches.add(key);
         searches.push({
           term: pastSearch,
-          score: getLearnedBoost(qLower, item.url) + (item.visitCount || 1) * 5 + (item.lastVisitTime || 0) / 1e11
+          score: getLearnedBoost(qLower, item.url) + (item.visitCount || 1) * 8 + (item.lastVisitTime || 0) / 1e11
         });
       }
       continue;
     }
 
-    if (!matchesChromeQuery(item.url, item.title, qLower)) continue;
+    const tier = getChromeMatchTier(item.url, item.title, qLower);
+    if (tier === 0) continue;
 
     const norm = item.url.split('#')[0];
     if (seenUrls.has(norm)) continue;
     seenUrls.add(norm);
-    scoredPages.push({ item, score: scoreHistoryItem(item, qLower) });
+    scoredPages.push({ item, tier, score: scoreHistoryItem(item, qLower) });
   }
 
   searches.sort((a, b) => b.score - a.score);
   scoredPages.sort((a, b) => b.score - a.score);
 
-  // Deduplizierung pro Subdomain-Präfix (z. B. max. 1 Eintrag von studio.youtube.com/channel/... -> kein 4x Studio-Spam!)
+  // Universelle Diversitäts-Bremse (gilt für JEDE Domain: max. 2 Einträge pro Host & max. 1 pro Subpfad!)
   const diversePages = [];
-  const subCounts = new Map();
+  const hostCounts = new Map();
+  const segCounts = new Map();
   for (const entry of scoredPages) {
-    let bucketKey = entry.item.url;
+    let hostKey = entry.item.url;
+    let segKey = entry.item.url;
+    let isChannel = false;
     try {
       const u = new URL(entry.item.url);
-      const host = u.hostname.replace(/^www\./, '').toLowerCase();
+      hostKey = u.hostname.replace(/^www\./, '').toLowerCase();
       const firstSeg = u.pathname.split('/').filter(Boolean)[0] || '';
-      // Bei youtube.com/@Channel hat jeder Kanal seinen eigenen Platz; bei studio.youtube.com/channel max. 1!
-      if (host.startsWith('studio.')) {
-        bucketKey = `${host}/${firstSeg}`;
-      } else if (host === 'youtube.com' && firstSeg.startsWith('@')) {
-        bucketKey = `${host}/${firstSeg}`;
-      } else {
-        bucketKey = `${host}/${firstSeg}`;
-      }
+      isChannel = hostKey === 'youtube.com' && firstSeg.startsWith('@');
+      segKey = `${hostKey}/${firstSeg}`;
     } catch (_) {}
 
-    const limitForBucket = bucketKey.startsWith('studio.') ? 1 : 2;
-    const count = subCounts.get(bucketKey) || 0;
-    if (count >= limitForBucket) continue;
-    subCounts.set(bucketKey, count + 1);
+    const hostLimit = hostKey === 'youtube.com' ? 4 : 2;
+    const segLimit = isChannel ? 1 : hostKey.startsWith('studio.') ? 1 : 2;
+
+    if ((hostCounts.get(hostKey) || 0) >= hostLimit) continue;
+    if ((segCounts.get(segKey) || 0) >= segLimit) continue;
+
+    hostCounts.set(hostKey, (hostCounts.get(hostKey) || 0) + 1);
+    segCounts.set(segKey, (segCounts.get(segKey) || 0) + 1);
     diversePages.push(entry.item);
     if (diversePages.length >= 10) break;
   }
 
   return {
-    searches: searches.slice(0, 3).map((s) => s.term),
+    searches: searches.slice(0, 2).map((s) => s.term),
     pages: diversePages
   };
 }
@@ -439,10 +498,13 @@ function queryLocalCacheInstant(query) {
   historyQuery = q;
 
   const qLower = q.toLowerCase();
-  // Lesezeichen jetzt mit derselben strengen Chrome-Wortanfang-Regel (kein ebay/udemy/play bei "y"!)
+  // Lesezeichen mit exakt derselben universellen Chrome-Regel + Tier-1 zuerst
   bookmarkMatches = preloadedBookmarks
-    .filter((b) => matchesChromeQuery(b.url, b.title, qLower))
-    .slice(0, 3);
+    .map((b) => ({ b, tier: getChromeMatchTier(b.url, b.title, qLower) }))
+    .filter((x) => x.tier > 0)
+    .sort((a, b) => a.tier - b.tier)
+    .slice(0, 3)
+    .map((x) => x.b);
 }
 
 async function preloadChromeData() {
@@ -450,8 +512,8 @@ async function preloadChromeData() {
     try {
       preloadedHistory = await chrome.history.search({
         text: '',
-        maxResults: 600,
-        startTime: Date.now() - 90 * 24 * 3600 * 1000
+        maxResults: 2500,
+        startTime: 0
       });
     } catch (_) {
       preloadedHistory = [];
@@ -486,7 +548,7 @@ async function fetchChromeHistory(query) {
   try {
     const items = await chrome.history.search({
       text: q,
-      maxResults: 300,
+      maxResults: 1000,
       startTime: 0
     });
     if (typedQuery.trim() !== q) return;
@@ -691,37 +753,19 @@ function getSearchableUrlText(url) {
 }
 
 function findMatchingParked(query) {
-  const q = query.trim().toLowerCase();
-  if (!q) return [];
-  const tokens = q.split(/\s+/).filter(Boolean);
+  const qLower = query.trim().toLowerCase();
+  if (!qLower) return [];
 
   // Dynamisches Limit: 1–2 Zeichen -> max. 3; 3–4 Zeichen -> max. 5; 5+ Zeichen -> bis zu 8
-  const limit = q.length <= 2 ? 3 : q.length <= 4 ? 5 : 8;
+  const limit = qLower.length <= 2 ? 3 : qLower.length <= 4 ? 5 : 8;
 
-  // Primär sauberen Link/Domain matchen (ignoriert Tracking-Hashes wie sca_esv)
-  // Bei 1 Buchstaben nur Wort-/Domain-Anfänge matchen (wie Chrome: "y" trifft "youtube", nicht "vinyl")
-  const singleBoundaryRe =
-    tokens.length === 1 && tokens[0].length === 1
-      ? new RegExp(`(^|[./\\-_\\s+])${tokens[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i')
-      : null;
+  // Exakt dieselbe universelle Chrome-Matching-Regel (ignoriert Windows-Ordner C:/Users/adoma/, UUIDs & Tracking-Hashes!)
+  const scored = parkedTabs
+    .map((item) => ({ item, tier: getChromeMatchTier(item.url, item.title, qLower) }))
+    .filter((x) => x.tier > 0)
+    .sort((a, b) => a.tier - b.tier);
 
-  const urlMatches = parkedTabs.filter((item) => {
-    const searchable = getSearchableUrlText(item.url);
-    if (singleBoundaryRe) return singleBoundaryRe.test(searchable);
-    return tokens.every((t) => searchable.includes(t));
-  });
-
-  // Titel nur ergänzen bei >= 3 Zeichen
-  const titleMatches =
-    q.length >= 3
-      ? parkedTabs.filter((item) => {
-          if (urlMatches.includes(item)) return false;
-          const title = (item.title || '').toLowerCase();
-          return tokens.every((t) => title.includes(t));
-        })
-      : [];
-
-  return [...urlMatches, ...titleMatches].slice(0, limit);
+  return scored.slice(0, limit).map((x) => x.item);
 }
 
 async function openParkedTab(item, newTab = false) {
@@ -1118,9 +1162,10 @@ function renderSearchResults(allowAutocomplete = false) {
     });
   }
 
+  // Verlauf-Treffer vor offenen/Lesezeichen-Lärm, max. 5 relevante Chrome-Zeilen (exakt wie Chromes Adressleiste!)
   let histCount = 0;
   for (const h of historyPages) {
-    if (histCount >= 4) break;
+    if (histCount >= 5) break;
     const key = h.url.split('#')[0].replace(/\/$/, '').toLowerCase();
     if (seenUrls.has(key)) continue;
     seenUrls.add(key);
@@ -1138,7 +1183,7 @@ function renderSearchResults(allowAutocomplete = false) {
 
   let bmCount = 0;
   for (const bm of bookmarkMatches) {
-    if (bmCount >= 2) break;
+    if (bmCount >= 2 || chromeUnifiedItems.length >= 8) break;
     const key = bm.url.split('#')[0].replace(/\/$/, '').toLowerCase();
     if (seenUrls.has(key)) continue;
     seenUrls.add(key);
