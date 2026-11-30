@@ -3,12 +3,28 @@ let parkedTabs = [];
 const $ = (id) => document.getElementById(id);
 
 let toastTimer = null;
-function showToast(msg) {
+function showToast(msg, onUndo = null) {
   const t = $('toast');
-  t.textContent = msg;
+  t.innerHTML = '';
+  const span = document.createElement('span');
+  span.textContent = msg;
+  t.appendChild(span);
+
+  if (typeof onUndo === 'function') {
+    const btn = document.createElement('button');
+    btn.className = 'toast-undo';
+    btn.textContent = 'Rückgängig';
+    btn.onclick = async () => {
+      clearTimeout(toastTimer);
+      t.classList.remove('show');
+      await onUndo();
+    };
+    t.appendChild(btn);
+  }
+
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  toastTimer = setTimeout(() => t.classList.remove('show'), onUndo ? 5000 : 2200);
 }
 
 function formatDate(ts) {
@@ -131,8 +147,12 @@ function render() {
     btnDel.textContent = '✕';
     btnDel.title = 'Aus Parkplatz löschen';
     btnDel.onclick = async () => {
+      const snapshot = [...parkedTabs];
       await saveParked(parkedTabs.filter((x) => x.id !== item.id));
-      showToast('Eintrag gelöscht');
+      showToast('Eintrag gelöscht', async () => {
+        await saveParked(snapshot);
+        showToast('Wiederhergestellt');
+      });
     };
 
     actions.appendChild(btnOpen);
@@ -163,9 +183,12 @@ $('btnRestoreAll').addEventListener('click', async () => {
 
 $('btnClearAll').addEventListener('click', async () => {
   if (parkedTabs.length === 0) return;
-  if (!confirm(`Alle ${parkedTabs.length} geparkten Tabs endgültig aus dem Parkplatz löschen?`)) return;
+  const snapshot = [...parkedTabs];
   await saveParked([]);
-  showToast('Parkplatz geleert');
+  showToast(`${snapshot.length} geparkte Tab(s) entfernt`, async () => {
+    await saveParked(snapshot);
+    showToast('Parkplatz wiederhergestellt');
+  });
 });
 
 $('btnExport').addEventListener('click', () => {

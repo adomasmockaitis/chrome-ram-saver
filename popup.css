@@ -47,10 +47,12 @@
 body {
   width: 376px;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  font-optical-sizing: auto;
   background: var(--bg);
   color: var(--label);
   font-size: 13px;
   -webkit-font-smoothing: antialiased;
+  transition: background-color 200ms ease, color 200ms ease;
 }
 
 .popup {
@@ -514,4 +516,29 @@ body {
 .status-toast.show {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
+}
+
+/* Accessibility (§14) */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 120ms !important;
+  }
+  .btn:active, .glass-pill:active, .glass-circle:active, .mini-btn:active {
+    transform: none !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass-header, .status-toast {
+    background: var(--card) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-color: var(--sep) !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .glass-header, .stats-card, .inset-card, .tab-list, .status-toast {
+    border: 1.5px solid var(--secondary) !important;
+  }
 }

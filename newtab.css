@@ -47,10 +47,12 @@
 body {
   min-height: 100vh;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  font-optical-sizing: auto;
   background: var(--bg);
   color: var(--label);
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
+  transition: background-color 240ms ease, color 240ms ease;
 }
 
 /* Subtiler Apple-Wallpaper-Hintergrund (reines CSS, 0 MB Bild-Ballast) */
@@ -119,6 +121,7 @@ body {
 
 .glass-pill:active {
   transform: scale(0.96);
+  transition: transform 100ms ease-out;
 }
 
 .glass-pill.subtle {
@@ -160,6 +163,12 @@ body {
   max-width: 680px;
   margin: 4vh auto 60px;
   padding: 0 20px;
+  transition: transform 320ms var(--spring), opacity 240ms ease;
+}
+
+body.modal-open .stage {
+  transform: scale(0.975);
+  opacity: 0.72;
 }
 
 /* Layout Mode: Top-Left (direkt unter Chromes Adressleiste – Chrome-Feeling!) */
@@ -216,17 +225,18 @@ body.layout-top-left .spotlight-wrap {
 }
 
 .clock {
-  font-size: 62px;
+  font-size: clamp(3rem, 6vw, 4rem);
   font-weight: 700;
   letter-spacing: -0.04em;
-  line-height: 1;
+  line-height: 1.02;
   font-variant-numeric: tabular-nums;
 }
 
 .date {
   margin-top: 6px;
-  font-size: 15px;
+  font-size: 0.94rem;
   font-weight: 500;
+  letter-spacing: 0;
   color: var(--secondary);
 }
 
@@ -322,7 +332,29 @@ body.layout-top-left .spotlight-wrap {
     0 24px 64px rgba(0, 0, 0, 0.2),
     0 4px 14px rgba(0, 0, 0, 0.08),
     inset 0 1px 0 rgba(255, 255, 255, 0.95);
-  animation: dropIn 0.2s var(--spring);
+  transform-origin: top center;
+}
+
+.results-inner {
+  position: relative;
+}
+
+/* Spring-driven gliding selection highlight pill */
+.selection-pill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  border-radius: 15px;
+  background: rgba(0, 122, 255, 0.14);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.selection-pill.active {
+  opacity: 1;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -332,6 +364,9 @@ body.layout-top-left .spotlight-wrap {
       0 28px 72px rgba(0, 0, 0, 0.68),
       0 6px 18px rgba(0, 0, 0, 0.42),
       inset 0 0.5px 0 rgba(255, 255, 255, 0.26);
+  }
+  .selection-pill {
+    background: rgba(10, 132, 255, 0.2);
   }
 }
 
@@ -363,18 +398,19 @@ body.layout-top-left .spotlight-wrap {
 }
 
 .res-item {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 10px 12px;
   border-radius: 15px;
   cursor: pointer;
-  transition: background 0.12s;
+  transition: transform 100ms ease-out;
 }
 
-.res-item:hover,
-.res-item.selected {
-  background: rgba(0, 122, 255, 0.14);
+.res-item:active {
+  transform: scale(0.985);
 }
 
 .res-item.selected .res-badge {
@@ -609,13 +645,23 @@ body.layout-top-left .spotlight-wrap {
 .pill-btn {
   border: none;
   border-radius: 999px;
-  padding: 6px 13px;
-  font-size: 12px;
+  padding: 7px 14px;
+  font-size: 12.5px;
   font-weight: 600;
   font-family: inherit;
   background: var(--fill);
   color: var(--label);
   cursor: pointer;
+  transition: transform 100ms ease-out, opacity 120ms ease, background 120ms ease;
+}
+
+.pill-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.pill-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .pill-btn.primary {
@@ -623,31 +669,51 @@ body.layout-top-left .spotlight-wrap {
   color: #fff;
 }
 
-/* Modal */
+/* Modal with Dim Scrim, Grabber & Inline Validation */
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.38);
+  background: rgba(0, 0, 0, 0.36);
   backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 100;
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+
+.modal-backdrop.open {
+  opacity: 1;
 }
 
 .modal-glass {
-  width: 340px;
-  padding: 20px;
-  border-radius: 24px;
+  width: 348px;
+  max-width: calc(100vw - 32px);
+  padding: 12px 20px 20px;
+  border-radius: 26px;
   background: var(--glass-strong);
-  backdrop-filter: blur(32px) saturate(190%);
+  backdrop-filter: blur(34px) saturate(195%);
+  -webkit-backdrop-filter: blur(34px) saturate(195%);
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-shadow);
+  touch-action: none;
+}
+
+.sheet-grabber {
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--fill-hover);
+  margin: 0 auto 14px;
+  cursor: grab;
 }
 
 .modal-glass h2 {
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 700;
+  letter-spacing: -0.015em;
   margin-bottom: 14px;
 }
 
@@ -668,6 +734,7 @@ body.layout-top-left .spotlight-wrap {
   font-size: 14px;
   font-family: inherit;
   outline: none;
+  transition: border-color 140ms ease, background 140ms ease;
 }
 
 .modal-fields input:focus {
@@ -675,10 +742,105 @@ body.layout-top-left .spotlight-wrap {
   background: var(--card);
 }
 
+.inline-hint {
+  min-height: 16px;
+  font-size: 11.5px;
+  color: var(--secondary);
+  padding: 0 2px;
+}
+
+.inline-hint.error { color: #FF3B30; }
+
 .modal-actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* Liquid Glass Undo Toast */
+.undo-toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translate3d(-50%, 16px, 0) scale(0.95);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 10px 18px;
+  border-radius: 999px;
+  background: var(--glass-strong);
+  backdrop-filter: blur(28px) saturate(195%);
+  -webkit-backdrop-filter: blur(28px) saturate(195%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 280ms var(--spring), opacity 200ms ease;
+  z-index: 110;
+}
+
+.undo-toast.show {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(-50%, 0, 0) scale(1);
+}
+
+.undo-btn {
+  border: none;
+  border-radius: 999px;
+  padding: 5px 12px;
+  background: var(--blue);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform 100ms ease-out;
+}
+
+.undo-btn:active { transform: scale(0.94); }
+
+/* Accessibility: Reduced Motion, Reduced Transparency & High Contrast (§14) */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 150ms !important;
+  }
+  body.modal-open .stage,
+  .sc-tile:hover,
+  .pill-btn:active,
+  .glass-pill:active,
+  .res-item:active {
+    transform: none !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass-pill,
+  .search-glass,
+  .results-glass,
+  .sc-tile,
+  .modal-glass,
+  .undo-toast {
+    background: var(--card) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-color: var(--sep) !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .glass-pill,
+  .search-glass,
+  .results-glass,
+  .sc-tile,
+  .recent-parked,
+  .modal-glass,
+  .undo-toast {
+    border: 1.5px solid var(--secondary) !important;
+  }
 }
 
 .hidden { display: none !important; }

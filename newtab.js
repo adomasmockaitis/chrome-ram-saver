@@ -37,6 +37,90 @@ let suggestTimer = null;
 let suggestAbort = null;
 
 const $ = (id) => document.getElementById(id);
+const { AppleSpring, project, rubberband } = window.RAMGuardPhysics;
+
+// Interruptible Springs für das Results-Overlay, den gleitenden Auswahl-Balken & das Modal-Sheet
+let panelOpen = false;
+let selectionPillEl = null;
+
+const panelSpring = new AppleSpring({
+  value: 0,
+  dampingRatio: 1.0,
+  response: 0.26,
+  onUpdate: (p) => {
+    const panel = $('resultsPanel');
+    if (!panel) return;
+    const clamped = Math.max(0, Math.min(1, p));
+    const scale = 0.965 + 0.035 * clamped;
+    const ty = -8 * (1 - clamped);
+    panel.style.transform = `translate3d(0, ${ty}px, 0) scale(${scale})`;
+    panel.style.opacity = String(clamped);
+  }
+});
+
+const selTopSpring = new AppleSpring({
+  value: 0,
+  dampingRatio: 1.0,
+  response: 0.2,
+  onUpdate: (y) => {
+    if (selectionPillEl) selectionPillEl.style.transform = `translate3d(0, ${y}px, 0)`;
+  }
+});
+
+const selHeightSpring = new AppleSpring({
+  value: 52,
+  dampingRatio: 1.0,
+  response: 0.2,
+  onUpdate: (h) => {
+    if (selectionPillEl) selectionPillEl.style.height = `${Math.max(0, h)}px`;
+  }
+});
+
+function showResultsPanel() {
+  const panel = $('resultsPanel');
+  if (!panelOpen) {
+    panelOpen = true;
+    panel.classList.remove('hidden');
+  }
+  panelSpring.to(1, { dampingRatio: 1.0, response: 0.26, onRest: null });
+}
+
+function hideResultsPanel() {
+  if (!panelOpen) return;
+  panelOpen = false;
+  panelSpring.to(0, {
+    dampingRatio: 1.0,
+    response: 0.2,
+    onRest: () => {
+      if (!panelOpen) $('resultsPanel').classList.add('hidden');
+    }
+  });
+}
+
+// Undo Toast (Agency & Forgiveness)
+let undoAction = null;
+let undoTimer = null;
+
+function showUndoToast(message, onUndo) {
+  undoAction = onUndo;
+  $('undoText').textContent = message;
+  $('undoToast').classList.add('show');
+  clearTimeout(undoTimer);
+  undoTimer = setTimeout(() => {
+    $('undoToast').classList.remove('show');
+    undoAction = null;
+  }, 5000);
+}
+
+$('btnUndo').addEventListener('click', async () => {
+  clearTimeout(undoTimer);
+  $('undoToast').classList.remove('show');
+  if (undoAction) {
+    const fn = undoAction;
+    undoAction = null;
+    await fn();
+  }
+});
 
 function updateClock() {
   const now = new Date();
@@ -224,8 +308,7 @@ function renderSearchResults() {
   $('btnClearSearch').classList.toggle('hidden', raw.length === 0);
 
   if (!q) {
-    panel.classList.add('hidden');
-    panel.innerHTML = '';
+    hideResultsPanel();
     flatResults = [];
     selectedIndex = 0;
     return;
@@ -237,6 +320,14 @@ function renderSearchResults() {
 
   flatResults = [];
   panel.innerHTML = '';
+
+  const inner = document.createElement('div');
+  inner.className = 'results-inner';
+
+  selectionPillEl = document.createElement('div');
+  selectionPillEl.className = 'selection-pill';
+  inner.appendChild(selectionPillEl);
+  panel.appendChild(inner);
 
   const buildGroup = (label, isPark, items) => {
     const group = document.createElement('div');
@@ -288,16 +379,16 @@ function renderSearchResults() {
       row.appendChild(textWrap);
       row.appendChild(badge);
 
-      row.addEventListener('mouseenter', () => {
+      row.addEventListener('pointerenter', () => {
         selectedIndex = idx;
-        updateSelectedHighlight();
+        updateSelectedHighlight(true);
       });
       row.addEventListener('click', () => executeResult(item));
 
       group.appendChild(row);
     }
 
-    panel.appendChild(group);
+    inner.appendChild(group);
   };
 
   // Feste Wunsch-Reihenfolge: Website -> Tab-Parkplatz -> Google-Suche & Live-Vorschläge
@@ -354,14 +445,31 @@ function renderSearchResults() {
   buildGroup('Google-Vorschläge', false, googleItems);
 
   if (selectedIndex >= flatResults.length) selectedIndex = 0;
-  updateSelectedHighlight();
-  panel.classList.remove('hidden');
+  showResultsPanel();
+  updateSelectedHighlight(false);
 }
 
-function updateSelectedHighlight() {
+function updateSelectedHighlight(animate = true) {
+  let activeRow = null;
   document.querySelectorAll('.res-item').forEach((el) => {
-    el.classList.toggle('selected', Number(el.dataset.index) === selectedIndex);
+    const isSel = Number(el.dataset.index) === selectedIndex;
+    el.classList.toggle('selected', isSel);
+    if (isSel) activeRow = el;
   });
+
+  if (activeRow && selectionPillEl) {
+    const inner = selectionPillEl.parentElement;
+    const top = activeRow.getBoundingClientRect().top - inner.getBoundingClientRect().top;
+    const height = activeRow.offsetHeight;
+    selectionPillEl.classList.add('active');
+    if (animate) {
+      selTopSpring.to(top, { dampingRatio: 1.0, response: 0.2 });
+      selHeightSpring.to(height, { dampingRatio: 1.0, response: 0.2 });
+    } else {
+      selTopSpring.set(top);
+      selHeightSpring.set(height);
+    }
+  }
 }
 
 function renderShortcuts() {
@@ -392,9 +500,16 @@ function renderShortcuts() {
     del.onclick = async (e) => {
       e.preventDefault();
       e.stopPropagation();
+      const removed = shortcuts[i];
+      const removedIdx = i;
       shortcuts.splice(i, 1);
       await chrome.storage.local.set({ newTabShortcuts: shortcuts });
       renderShortcuts();
+      showUndoToast(`„${removed.name}“ entfernt`, async () => {
+        shortcuts.splice(Math.min(removedIdx, shortcuts.length), 0, removed);
+        await chrome.storage.local.set({ newTabShortcuts: shortcuts });
+        renderShortcuts();
+      });
     };
 
     tile.appendChild(icon);
@@ -407,12 +522,7 @@ function renderShortcuts() {
   addTile.className = 'sc-tile';
   addTile.type = 'button';
   addTile.innerHTML = '<div class="sc-icon add">+</div><span class="sc-name">Hinzufügen</span>';
-  addTile.onclick = () => {
-    $('scName').value = '';
-    $('scUrl').value = '';
-    $('shortcutModal').classList.remove('hidden');
-    $('scName').focus();
-  };
+  addTile.onclick = (e) => openShortcutModal(e.currentTarget);
   grid.appendChild(addTile);
 }
 
@@ -475,7 +585,8 @@ $('searchInput').addEventListener('input', () => {
   renderSearchResults();
   clearTimeout(suggestTimer);
   if (q.length >= 1) {
-    suggestTimer = setTimeout(() => fetchGoogleSuggestions(q), 110);
+    // 60ms statt 110ms -> spürbar reaktionsschneller (§1 Kill Latency)
+    suggestTimer = setTimeout(() => fetchGoogleSuggestions(q), 60);
   }
 });
 
@@ -485,7 +596,7 @@ $('searchInput').addEventListener('focus', () => {
 
 document.addEventListener('click', (e) => {
   if (!e.target.closest?.('#spotlightWrap')) {
-    $('resultsPanel').classList.add('hidden');
+    hideResultsPanel();
   }
 });
 
@@ -500,11 +611,11 @@ $('searchInput').addEventListener('keydown', (e) => {
   if (e.key === 'ArrowDown') {
     e.preventDefault();
     selectedIndex = (selectedIndex + 1) % flatResults.length;
-    updateSelectedHighlight();
+    updateSelectedHighlight(true);
   } else if (e.key === 'ArrowUp') {
     e.preventDefault();
     selectedIndex = (selectedIndex - 1 + flatResults.length) % flatResults.length;
-    updateSelectedHighlight();
+    updateSelectedHighlight(true);
   } else if (e.key === 'Enter') {
     e.preventDefault();
     executeResult(flatResults[selectedIndex] || flatResults[0]);
@@ -517,16 +628,158 @@ $('btnClearSearch').addEventListener('click', () => {
   $('searchInput').focus();
 });
 
-$('btnCancelSc').addEventListener('click', () => $('shortcutModal').classList.add('hidden'));
+// ---------- Apple Modal Sheet mit Trigger-Verankerung, Push-Back & Drag-to-Dismiss ----------
+
+let modalOpen = false;
+const modalYSpring = new AppleSpring({
+  value: 28,
+  dampingRatio: 1.0,
+  response: 0.32,
+  onUpdate: (y) => {
+    const card = $('modalCard');
+    if (!card) return;
+    const p = Math.max(0, Math.min(1, 1 - Math.max(0, y) / 140));
+    card.style.transform = `translate3d(0, ${y}px, 0) scale(${0.95 + 0.05 * p})`;
+  }
+});
+
+function validateShortcutForm() {
+  const raw = $('scUrl').value.trim();
+  const hint = $('scValidation');
+  const btn = $('btnSaveSc');
+  if (!raw) {
+    hint.textContent = '';
+    hint.className = 'inline-hint';
+    btn.disabled = true;
+    return false;
+  }
+  const candidate = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  try {
+    const u = new URL(candidate);
+    if (!u.hostname.includes('.')) throw new Error('Domain');
+    hint.textContent = `Öffnet ${u.hostname.replace(/^www\./, '')}`;
+    hint.className = 'inline-hint';
+    btn.disabled = false;
+    return true;
+  } catch {
+    hint.textContent = 'Bitte gültige Domain eingeben (z. B. youtube.com)';
+    hint.className = 'inline-hint error';
+    btn.disabled = true;
+    return false;
+  }
+}
+
+$('scUrl').addEventListener('input', validateShortcutForm);
+
+function openShortcutModal(triggerEl) {
+  const backdrop = $('shortcutModal');
+  const card = $('modalCard');
+  $('scName').value = '';
+  $('scUrl').value = '';
+  validateShortcutForm();
+
+  // Räumliche Verankerung am auslösenden Button (§7 Spatial Consistency)
+  if (triggerEl) {
+    const r = triggerEl.getBoundingClientRect();
+    const ox = Math.round(((r.left + r.width / 2) / window.innerWidth) * 100);
+    const oy = Math.round(((r.top + r.height / 2) / window.innerHeight) * 100);
+    card.style.transformOrigin = `${ox}% ${oy}%`;
+  } else {
+    card.style.transformOrigin = 'center center';
+  }
+
+  modalOpen = true;
+  backdrop.classList.remove('hidden');
+  document.body.classList.add('modal-open');
+  requestAnimationFrame(() => backdrop.classList.add('open'));
+  modalYSpring.set(36);
+  modalYSpring.to(0, { dampingRatio: 1.0, response: 0.34, onRest: null });
+  $('scName').focus();
+}
+
+function closeShortcutModal(velocity = 0) {
+  if (!modalOpen) return;
+  modalOpen = false;
+  const backdrop = $('shortcutModal');
+  backdrop.classList.remove('open');
+  document.body.classList.remove('modal-open');
+  modalYSpring.to(140, {
+    velocity,
+    dampingRatio: 1.0,
+    response: 0.26,
+    onRest: () => {
+      if (!modalOpen) backdrop.classList.add('hidden');
+    }
+  });
+}
+
+// 1:1 Drag-Down-to-Dismiss am Modal-Sheet mit Rubber-Banding nach oben
+(() => {
+  const card = $('modalCard');
+  let pid = null;
+  let startY = 0;
+  let startVal = 0;
+  let dragging = false;
+  let pts = [];
+
+  card.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('input, button')) return;
+    pid = e.pointerId;
+    card.setPointerCapture(pid);
+    modalYSpring.stop();
+    startY = e.clientY;
+    startVal = modalYSpring.value;
+    dragging = false;
+    pts = [{ y: e.clientY, t: performance.now() }];
+  });
+
+  card.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== pid) return;
+    const dy = e.clientY - startY;
+    if (!dragging && Math.abs(dy) < 6) return;
+    dragging = true;
+    const rawY = startVal + dy;
+    modalYSpring.set(rawY < 0 ? -rubberband(-rawY, 180, 0.45) : rawY);
+    pts.push({ y: e.clientY, t: performance.now() });
+    if (pts.length > 6) pts.shift();
+  });
+
+  const endDrag = (e) => {
+    if (e.pointerId !== pid) return;
+    try { card.releasePointerCapture(pid); } catch (_) {}
+    pid = null;
+    if (!dragging) return;
+    dragging = false;
+    let vel = 0;
+    if (pts.length >= 2) {
+      const dt = (pts[pts.length - 1].t - pts[0].t) / 1000;
+      if (dt > 0.005) vel = (pts[pts.length - 1].y - pts[0].y) / dt;
+    }
+    if (modalYSpring.value + project(vel, 0.992) > 95) {
+      closeShortcutModal(Math.max(vel, 350));
+    } else {
+      modalYSpring.to(0, { velocity: vel, dampingRatio: 0.85, response: 0.32 });
+    }
+  };
+
+  card.addEventListener('pointerup', endDrag);
+  card.addEventListener('pointercancel', endDrag);
+})();
+
+$('shortcutModal').addEventListener('click', (e) => {
+  if (e.target === $('shortcutModal')) closeShortcutModal();
+});
+
+$('btnCancelSc').addEventListener('click', () => closeShortcutModal());
 
 $('btnSaveSc').addEventListener('click', async () => {
+  if (!validateShortcutForm()) return;
   const name = $('scName').value.trim();
   let url = $('scUrl').value.trim();
-  if (!url) return;
   if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
   shortcuts.push({ name: name || formatCleanLink(url, 20), url });
   await chrome.storage.local.set({ newTabShortcuts: shortcuts });
-  $('shortcutModal').classList.add('hidden');
+  closeShortcutModal();
   renderShortcuts();
 });
 

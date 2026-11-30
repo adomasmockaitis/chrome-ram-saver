@@ -79,11 +79,26 @@
 
 body {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  font-optical-sizing: auto;
   background: var(--bg-grouped);
   color: var(--label);
-  line-height: 1.47;
-  font-size: 14px;
+  line-height: 1.48;
+  font-size: 0.875rem;
   -webkit-font-smoothing: antialiased;
+  transition: background-color 240ms ease, color 240ms ease;
+}
+
+/* Scroll Edge Fade under Floating Liquid Glass Nav (§12) */
+body::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 76px;
+  background: linear-gradient(to bottom, var(--bg-grouped) 22%, transparent 100%);
+  pointer-events: none;
+  z-index: 40;
 }
 
 .container {
@@ -357,6 +372,7 @@ select option {
 
 .btn:active {
   transform: scale(0.96);
+  transition: transform 100ms ease-out;
 }
 
 .btn-primary {
@@ -486,12 +502,15 @@ select option {
   background: rgba(0, 122, 255, 0.18);
 }
 
-/* Floating Liquid Glass Toast */
+/* Floating Liquid Glass Toast (mit optionalem Rückgängig-Button) */
 .toast {
   position: fixed;
   bottom: 24px;
   left: 50%;
-  transform: translateX(-50%) translateY(16px) scale(0.95);
+  transform: translate3d(-50%, 16px, 0) scale(0.95);
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
   background: var(--glass-bg);
   color: var(--label);
   backdrop-filter: blur(28px) saturate(190%);
@@ -503,14 +522,72 @@ select option {
   padding: 10px 18px;
   border-radius: var(--radius-pill);
   opacity: 0;
-  transition: transform 0.28s var(--spring), opacity 0.22s ease;
+  transition: transform 280ms var(--spring), opacity 200ms ease;
   pointer-events: none;
   z-index: 100;
 }
 
 .toast.show {
   opacity: 1;
-  transform: translateX(-50%) translateY(0) scale(1);
+  pointer-events: auto;
+  transform: translate3d(-50%, 0, 0) scale(1);
+}
+
+.toast-undo {
+  border: none;
+  border-radius: 999px;
+  padding: 4px 12px;
+  background: var(--blue);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform 100ms ease-out;
+}
+
+.toast-undo:active { transform: scale(0.94); }
+
+.inline-validation {
+  min-height: 16px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--label-secondary);
+}
+
+.inline-validation.error { color: var(--red); }
+
+/* Accessibility: Reduced Motion, Reduced Transparency & High Contrast (§14) */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 150ms !important;
+  }
+  .btn:active,
+  .toast.show {
+    transform: none !important;
+  }
+  .toast.show {
+    transform: translateX(-50%) !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  header.glass-nav,
+  .toast {
+    background: var(--bg-card) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-color: var(--separator) !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  header.glass-nav,
+  .card,
+  .toast {
+    border: 1.5px solid var(--label-secondary) !important;
+  }
 }
 
 .hidden {

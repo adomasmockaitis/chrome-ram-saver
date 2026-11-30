@@ -52,7 +52,8 @@ Nutzt Chromes schnelle, native Netzwerk-Engine (`declarativeNetRequest`):
 ## 📦 Versionen & Releases (auch ältere Versionen laden)
 
 Alle veröffentlichten Versionen (inkl. fertiger ZIP-Dateien zum direkten Entpacken) findest du unter **[Releases](https://github.com/adomasmockaitis/chrome-ram-saver/releases)**:
-- **`v1.3.0`** *(aktuell)* – Optionaler, an-/abschaltbarer **Apple Liquid-Glass Neuer Tab (Spotlight-Suche)** mit fester Reihenfolge (1. Website → 2. Tab-Parkplatz → 3. Google) + eigene Schnellzugriffe
+- **`v1.4.0`** *(aktuell)* – **Apple Fluid Interfaces Upgrade**: echte Spring-Physik (`spring.js`), 1:1 Swipe-to-Dismiss mit Momentum-Projektion & Rubber-Banding am Parkplatz-Banner & Modal-Sheet, gleitender Spring-Auswahlbalken im Spotlight, Instant-Undo („Rückgängig“), Scroll-Edge-Fades, Inline-Validierung & volle Barrierefreiheit (`prefers-reduced-motion`, `prefers-reduced-transparency`, `prefers-contrast`)
+- **`v1.3.2`** – Apple Liquid-Glass Neuer Tab (Oben links / Zentriert) mit Live-Google-Vorschlägen & schwebendem Glas-Overlay
 - **`v1.2.2`** – Direkte Link-/Domain-fokussierte **`[📦 Parkplatz]`**-Vorschläge in der normalen Chrome-Adressleiste + Live-Vorschläge in der Google-Suche
 - **`v1.1.0`** – Apple HIG Liquid Glass Redesign (Light & Dark Mode) + Smarte Parkplatz-Vorschläge
 - **`v1.0.0`** – Erste Version im klassischen Dark-Slate-Design

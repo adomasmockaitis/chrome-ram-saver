@@ -161,12 +161,37 @@ $('btnAddWhitelist').addEventListener('click', () => {
   const input = $('whitelistInput');
   addWhitelistDomain(input.value);
   input.value = '';
+  const hint = $('whitelistHint');
+  if (hint) { hint.textContent = ''; hint.className = 'inline-validation'; }
+});
+
+$('whitelistInput').addEventListener('input', (e) => {
+  const hint = $('whitelistHint');
+  if (!hint) return;
+  const raw = e.target.value.trim();
+  if (!raw) {
+    hint.textContent = '';
+    hint.className = 'inline-validation';
+    return;
+  }
+  const clean = cleanDomain(raw);
+  if (clean) {
+    hint.textContent = currentSettings?.whitelist?.includes(clean)
+      ? `${clean} ist bereits auf der Whitelist`
+      : `Schützt ${clean} (inkl. Subdomains)`;
+    hint.className = 'inline-validation';
+  } else {
+    hint.textContent = 'Bitte gültige Domain eingeben (z. B. youtube.com)';
+    hint.className = 'inline-validation error';
+  }
 });
 
 $('whitelistInput').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     addWhitelistDomain(e.target.value);
     e.target.value = '';
+    const hint = $('whitelistHint');
+    if (hint) { hint.textContent = ''; hint.className = 'inline-validation'; }
   }
 });
 

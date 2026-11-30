@@ -77,19 +77,28 @@
 
   <!-- Kleines Apple-Sheet zum Hinzufügen eines Schnellzugriffs -->
   <div id="shortcutModal" class="modal-backdrop hidden">
-    <div class="modal-glass">
+    <div class="modal-glass" id="modalCard">
+      <div class="sheet-grabber" aria-hidden="true"></div>
       <h2>Schnellzugriff hinzufügen</h2>
       <div class="modal-fields">
         <input type="text" id="scName" placeholder="Name (z. B. YouTube)">
         <input type="text" id="scUrl" placeholder="URL (z. B. youtube.com)">
+        <div id="scValidation" class="inline-hint"></div>
       </div>
       <div class="modal-actions">
         <button id="btnCancelSc" class="pill-btn">Abbrechen</button>
-        <button id="btnSaveSc" class="pill-btn primary">Hinzufügen</button>
+        <button id="btnSaveSc" class="pill-btn primary" disabled>Hinzufügen</button>
       </div>
     </div>
   </div>
 
+  <!-- Liquid Glass Undo Toast -->
+  <div id="undoToast" class="undo-toast" role="status" aria-live="polite">
+    <span id="undoText"></span>
+    <button id="btnUndo" class="undo-btn">Rückgängig</button>
+  </div>
+
+  <script src="spring.js"></script>
   <script src="newtab.js"></script>
 </body>
 </html>
