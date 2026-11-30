@@ -281,6 +281,13 @@ body.layout-top-left .spotlight-wrap {
   flex-shrink: 0;
 }
 
+.search-fav {
+  width: 19px;
+  height: 19px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
 /* Site-Search Pill Chip (z. B. "youtube" + Leertaste -> "In YouTube suchen") */
 .site-chip {
   display: inline-flex;
@@ -544,6 +551,46 @@ body.layout-top-left .spotlight-wrap {
 .res-badge.park {
   background: rgba(0, 122, 255, 0.13);
   color: var(--blue);
+}
+
+/* Chrome/Edge-style "Zu diesem Tab wechseln" Pill direkt neben Zeile 1 */
+.switch-tab-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--sep);
+  border-radius: 999px;
+  padding: 4px 10px;
+  background: var(--fill);
+  color: var(--label);
+  font-size: 11px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 100ms ease-out, background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.switch-tab-pill svg {
+  width: 12px;
+  height: 12px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.switch-tab-pill:hover,
+.switch-tab-pill.focused {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #fff;
+  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.25);
+}
+
+.switch-tab-pill:active {
+  transform: scale(0.95);
 }
 
 /* Shortcuts Grid */

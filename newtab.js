@@ -35,6 +35,8 @@ let openTabs = [];
 let shortcuts = [];
 let flatResults = [];
 let selectedIndex = 0;
+let switchPillFocused = false;
+let typedQuery = '';
 let googleSuggestions = [];
 let googleSuggestQuery = '';
 let historyPages = [];
@@ -234,14 +236,14 @@ async function fetchGoogleSuggestions(query) {
     if (!resp.ok) return;
     const data = await resp.json();
     const list = Array.isArray(data?.[1]) ? data[1] : [];
-    // Nur anwenden, wenn der Nutzer noch denselben Text im Feld hat
-    if ($('searchInput').value.trim() !== q) return;
+    // Nur anwenden, wenn der Nutzer noch denselben Text getippt hat
+    if (typedQuery.trim() !== q) return;
     const qLower = q.toLowerCase();
     googleSuggestions = list
       .filter((s) => typeof s === 'string' && s.trim().toLowerCase() !== qLower)
       .slice(0, 6);
     googleSuggestQuery = q;
-    renderSearchResults();
+    renderSearchResults(false);
   } catch (_) {}
 }
 
@@ -279,7 +281,7 @@ async function fetchChromeHistory(query) {
       maxResults: 45,
       startTime: 0
     });
-    if ($('searchInput').value.trim() !== q) return;
+    if (typedQuery.trim() !== q) return;
 
     const qLower = q.toLowerCase();
     const tokens = qLower.split(/\s+/).filter(Boolean);
@@ -339,13 +341,13 @@ async function fetchChromeHistory(query) {
               !(b.title || '').includes('[📦 Parkplatz]')
           )
           .slice(0, 4);
-        if ($('searchInput').value.trim() === q) {
+        if (typedQuery.trim() === q) {
           bookmarkMatches = filteredBms;
         }
       } catch (_) {}
     }
 
-    renderSearchResults();
+    renderSearchResults(false);
   } catch (_) {}
 }
 
@@ -544,23 +546,58 @@ async function openParkedTab(item, newTab = false) {
   }
 }
 
+async function switchToExistingTab(tabId, windowId) {
+  try {
+    await chrome.tabs.update(tabId, { active: true });
+    if (windowId) await chrome.windows.update(windowId, { focused: true });
+    const current = await chrome.tabs.getCurrent();
+    if (current?.id && current.id !== tabId) {
+      await chrome.tabs.remove(current.id).catch(() => {});
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 async function executeResult(res) {
   if (!res) return;
   if (res.kind === 'switch-tab' && res.tabId) {
-    try {
-      await chrome.tabs.update(res.tabId, { active: true });
-      if (res.windowId) await chrome.windows.update(res.windowId, { focused: true });
-      const current = await chrome.tabs.getCurrent();
-      if (current?.id && current.id !== res.tabId) {
-        await chrome.tabs.remove(current.id).catch(() => {});
-      }
-      return;
-    } catch (_) {}
+    if (await switchToExistingTab(res.tabId, res.windowId)) return;
   }
   if (res.kind === 'parked') {
     openParkedTab(res.item, false);
   } else {
     window.location.href = res.url;
+  }
+}
+
+function updateSearchLeadingIcon(primarySite) {
+  const svg = $('searchIconSvg');
+  const fav = $('searchIconFav');
+  if (primarySite && !activeSiteSearch) {
+    fav.src = getFavicon(primarySite.url);
+    fav.classList.remove('hidden');
+    svg.classList.add('hidden');
+  } else {
+    fav.classList.add('hidden');
+    svg.classList.remove('hidden');
+  }
+}
+
+function applyInlineAutocomplete(primarySite) {
+  const input = $('searchInput');
+  if (!primarySite || activeSiteSearch || !typedQuery || /\s/.test(typedQuery)) return;
+  const label = primarySite.label || '';
+  if (
+    label.length > typedQuery.length &&
+    label.toLowerCase().startsWith(typedQuery.toLowerCase())
+  ) {
+    const completion = label.slice(typedQuery.length);
+    input.value = typedQuery + completion;
+    try {
+      input.setSelectionRange(typedQuery.length, input.value.length);
+    } catch (_) {}
   }
 }
 
@@ -585,13 +622,15 @@ $('btnClearSiteChip').addEventListener('click', () => {
   $('searchInput').focus();
 });
 
-function renderSearchResults() {
-  const raw = $('searchInput').value;
+function renderSearchResults(allowAutocomplete = false) {
+  const raw = activeSiteSearch ? $('searchInput').value : typedQuery;
   const q = raw.trim();
   const panel = $('resultsPanel');
-  $('btnClearSearch').classList.toggle('hidden', raw.length === 0 && !activeSiteSearch);
+  $('btnClearSearch').classList.toggle('hidden', $('searchInput').value.length === 0 && !activeSiteSearch);
 
   if (!q && !activeSiteSearch) {
+    updateSearchLeadingIcon(null);
+    switchPillFocused = false;
     hideResultsPanel();
     flatResults = [];
     selectedIndex = 0;
@@ -698,6 +737,9 @@ function renderSearchResults() {
   }
 
   const primarySite = resolvePrimarySite(q);
+  updateSearchLeadingIcon(primarySite);
+  if (allowAutocomplete) applyInlineAutocomplete(primarySite);
+
   const parkedMatches = findMatchingParked(q);
   const googleUrl = `https://www.google.com/search?q=${encodeURIComponent(q)}`;
 
@@ -748,16 +790,33 @@ function renderSearchResults() {
         textWrap.appendChild(sec);
       }
 
-      const badge = document.createElement('span');
-      badge.className = `res-badge${isPark ? ' park' : ''}`;
-      badge.textContent = item.badge;
-
       row.appendChild(iconBox);
       row.appendChild(textWrap);
-      row.appendChild(badge);
+
+      // Falls Zeile 1 bereits in einem anderen Tab offen ist: eigener "Zu diesem Tab wechseln"-Button (Tab-Taste!)
+      if (item.switchTab) {
+        const swBtn = document.createElement('button');
+        swBtn.type = 'button';
+        swBtn.className = `switch-tab-pill${idx === selectedIndex && switchPillFocused ? ' focused' : ''}`;
+        swBtn.dataset.switchFor = String(idx);
+        swBtn.innerHTML =
+          '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 12h6"/><path d="m13 9 3 3-3 3"/></svg><span>Zu diesem Tab wechseln</span>';
+        swBtn.title = 'Tab drücken oder klicken, um zum offenen Tab zu wechseln';
+        swBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          switchToExistingTab(item.switchTab.id, item.switchTab.windowId);
+        });
+        row.appendChild(swBtn);
+      } else {
+        const badge = document.createElement('span');
+        badge.className = `res-badge${isPark ? ' park' : ''}`;
+        badge.textContent = item.badge;
+        row.appendChild(badge);
+      }
 
       row.addEventListener('pointerenter', () => {
         selectedIndex = idx;
+        switchPillFocused = false;
         updateSelectedHighlight(true);
       });
       row.addEventListener('click', () => executeResult(item));
@@ -768,29 +827,19 @@ function renderSearchResults() {
     resultsItemsEl.appendChild(group);
   };
 
-  // 1) Standard-Website (oder direkt "Zu Tab wechseln" wenn schon offen – 1:1 wie Chrome!)
+  // 1) Standard-Website: Enter öffnet normal hier (zweiter Tab); Tab/Klick auf Button wechselt zum offenen Tab!
   if (primarySite) {
     const existingOpen = findOpenTabForUrl(primarySite.url);
     buildGroup('Website', false, [
-      existingOpen
-        ? {
-            kind: 'switch-tab',
-            tabId: existingOpen.id,
-            windowId: existingOpen.windowId,
-            primary: primarySite.label,
-            secondary: existingOpen.title || primarySite.sub,
-            url: existingOpen.url,
-            iconImg: existingOpen.favIconUrl || getFavicon(primarySite.url),
-            badge: 'Zu Tab wechseln'
-          }
-        : {
-            kind: 'site',
-            primary: primarySite.label,
-            secondary: primarySite.sub,
-            url: primarySite.url,
-            iconImg: getFavicon(primarySite.url),
-            badge: 'Öffnen'
-          }
+      {
+        kind: 'site',
+        primary: primarySite.label,
+        secondary: primarySite.sub,
+        url: primarySite.url,
+        iconImg: existingOpen?.favIconUrl || getFavicon(primarySite.url),
+        badge: 'Öffnen',
+        switchTab: existingOpen ? { id: existingOpen.id, windowId: existingOpen.windowId } : null
+      }
     ]);
   }
 
@@ -932,6 +981,10 @@ function updateSelectedHighlight(animate = true) {
     el.classList.toggle('selected', isSel);
     if (isSel) activeRow = el;
   });
+  document.querySelectorAll('.switch-tab-pill').forEach((btn) => {
+    const isBtnFocused = switchPillFocused && Number(btn.dataset.switchFor) === selectedIndex;
+    btn.classList.toggle('focused', isBtnFocused);
+  });
 
   if (activeRow && selectionPillEl) {
     const inner = selectionPillEl.parentElement;
@@ -1051,9 +1104,15 @@ function renderRecentParked() {
 
 // ---------- Events ----------
 
-$('searchInput').addEventListener('input', () => {
+$('searchInput').addEventListener('input', (e) => {
   selectedIndex = 0;
-  const q = $('searchInput').value.trim();
+  switchPillFocused = false;
+  const input = $('searchInput');
+  const isDelete = !!(e.inputType && e.inputType.startsWith('delete'));
+  const atEnd = input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
+
+  typedQuery = input.value;
+  const q = typedQuery.trim();
   if (!q) {
     googleSuggestions = [];
     googleSuggestQuery = '';
@@ -1062,20 +1121,21 @@ $('searchInput').addEventListener('input', () => {
     bookmarkMatches = [];
     historyQuery = '';
   }
-  renderSearchResults();
+
+  // Inline-Autocomplete nur beim Vorwärtstippen am Ende des Feldes (nie gegen Backspace kämpfen!)
+  renderSearchResults(!isDelete && atEnd);
+
   if (q.length >= 1) {
-    // Lokaler Chrome-Verlauf ist extrem schnell (<5ms) -> sofort abfragen!
     fetchChromeHistory(q);
   }
   clearTimeout(suggestTimer);
   if (q.length >= 1) {
-    // 60ms -> spürbar reaktionsschnell (§1 Kill Latency)
     suggestTimer = setTimeout(() => fetchGoogleSuggestions(q), 60);
   }
 });
 
 $('searchInput').addEventListener('focus', () => {
-  if ($('searchInput').value.trim()) renderSearchResults();
+  if (typedQuery.trim()) renderSearchResults(false);
 });
 
 document.addEventListener('click', (e) => {
@@ -1087,16 +1147,18 @@ document.addEventListener('click', (e) => {
 $('searchInput').addEventListener('keydown', (e) => {
   // "youtube" + Leertaste -> Site-Search-Chip aktivieren ("In YouTube suchen")
   if (e.key === ' ' && !activeSiteSearch) {
-    const word = $('searchInput').value.trim().toLowerCase();
+    const word = typedQuery.trim().toLowerCase();
     const matchedSite = KNOWN_SITES.find(
       (s) => s.searchUrl && (s.triggers?.includes(word) || s.host === word)
     );
     if (matchedSite) {
       e.preventDefault();
       $('searchInput').value = '';
+      typedQuery = '';
       selectedIndex = 0;
+      switchPillFocused = false;
       setSiteSearch(matchedSite);
-      renderSearchResults();
+      renderSearchResults(false);
       return;
     }
   }
@@ -1105,46 +1167,75 @@ $('searchInput').addEventListener('keydown', (e) => {
   if (e.key === 'Backspace' && activeSiteSearch && $('searchInput').value === '') {
     e.preventDefault();
     setSiteSearch(null);
-    renderSearchResults();
+    renderSearchResults(false);
     return;
   }
 
   if (e.key === 'Escape') {
     $('searchInput').value = '';
+    typedQuery = '';
+    switchPillFocused = false;
     setSiteSearch(null);
-    renderSearchResults();
+    renderSearchResults(false);
     return;
   }
   if (flatResults.length === 0) return;
 
-  // Tab = nach unten durch Vorschläge, Shift+Tab = nach oben
+  // Tab: Wenn auf Zeile 1 ein "Zu diesem Tab wechseln"-Button ist, fokussiert 1x Tab ihn (Enter wechselt sofort & schließt neuen Tab!),
+  // ein weiterer Tab geht weiter nach unten durch alle Vorschläge – 1:1 wie in Chrome!
   if (e.key === 'Tab') {
     e.preventDefault();
-    selectedIndex = e.shiftKey
-      ? (selectedIndex - 1 + flatResults.length) % flatResults.length
-      : (selectedIndex + 1) % flatResults.length;
+    const curItem = flatResults[selectedIndex];
+    if (!e.shiftKey) {
+      if (curItem?.switchTab && !switchPillFocused) {
+        switchPillFocused = true;
+        updateSelectedHighlight(true);
+        return;
+      }
+      switchPillFocused = false;
+      selectedIndex = (selectedIndex + 1) % flatResults.length;
+    } else {
+      if (switchPillFocused) {
+        switchPillFocused = false;
+        updateSelectedHighlight(true);
+        return;
+      }
+      selectedIndex = (selectedIndex - 1 + flatResults.length) % flatResults.length;
+      if (flatResults[selectedIndex]?.switchTab) {
+        switchPillFocused = true;
+      }
+    }
     updateSelectedHighlight(true);
     return;
   }
 
   if (e.key === 'ArrowDown') {
     e.preventDefault();
+    switchPillFocused = false;
     selectedIndex = (selectedIndex + 1) % flatResults.length;
     updateSelectedHighlight(true);
   } else if (e.key === 'ArrowUp') {
     e.preventDefault();
+    switchPillFocused = false;
     selectedIndex = (selectedIndex - 1 + flatResults.length) % flatResults.length;
     updateSelectedHighlight(true);
   } else if (e.key === 'Enter') {
     e.preventDefault();
-    executeResult(flatResults[selectedIndex] || flatResults[0]);
+    const cur = flatResults[selectedIndex] || flatResults[0];
+    if (switchPillFocused && cur?.switchTab) {
+      switchToExistingTab(cur.switchTab.id, cur.switchTab.windowId);
+      return;
+    }
+    executeResult(cur);
   }
 });
 
 $('btnClearSearch').addEventListener('click', () => {
   $('searchInput').value = '';
+  typedQuery = '';
+  switchPillFocused = false;
   setSiteSearch(null);
-  renderSearchResults();
+  renderSearchResults(false);
   $('searchInput').focus();
 });
 
