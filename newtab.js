@@ -41,6 +41,7 @@ let googleSuggestions = [];
 let googleSuggestQuery = '';
 let preloadedHistory = []; // Sofort-Cache der letzten 600 Verlaufseinträge für 0ms-Ranking!
 let preloadedBookmarks = [];
+let learnedShortcuts = {}; // Eigenes Chrome-"Shortcuts"-Gedächtnis: merkt sich, was du bei "y", "yo", ... anklickst!
 let historyPages = [];
 let historySearches = [];
 let bookmarkMatches = [];
@@ -267,20 +268,82 @@ function extractSearchQueryFromUrl(url) {
   return '';
 }
 
-// Chrome-ähnliche Scoring-Funktion (Domain-Präfix, getippte URLs, Besuchshäufigkeit, Aktualität)
+// Eigenes Chrome-"Shortcuts"-Gedächtnis: lernt aus jedem Klick ("y" -> BastiGHG / yt to mp3 player)
+async function recordLearnedShortcut(query, url, title, kind) {
+  const q = (query || '').trim().toLowerCase();
+  if (!q || !url) return;
+  // Für den Prefix (z. B. "y", "yo", "you") Klick-Score erhöhen
+  const prefixes = new Set([q]);
+  if (q.length >= 2) prefixes.add(q.slice(0, 1));
+  if (q.length >= 3) prefixes.add(q.slice(0, 2));
+
+  const cleanUrl = url.split('#')[0];
+  for (const p of prefixes) {
+    const bucket = learnedShortcuts[p] || {};
+    const prev = bucket[cleanUrl] || { url: cleanUrl, title: title || '', kind, clicks: 0, lastAt: 0 };
+    prev.clicks += p === q ? 2 : 1;
+    prev.lastAt = Date.now();
+    if (title) prev.title = title;
+    bucket[cleanUrl] = prev;
+    learnedShortcuts[p] = bucket;
+  }
+  try {
+    await chrome.storage.local.set({ omniboxShortcuts: learnedShortcuts });
+  } catch (_) {}
+}
+
+function getLearnedBoost(queryLower, url) {
+  const bucket = learnedShortcuts[queryLower];
+  if (!bucket) return 0;
+  const entry = bucket[String(url || '').split('#')[0]];
+  if (!entry) return 0;
+  return Math.min(entry.clicks, 20) * 60;
+}
+
+// Exakte Wort-/Domain-Anfangs-Prüfung wie Chrome (verhindert "ebay", "udemy", "play", "X und Y" bei "y"!)
+function matchesChromeQuery(url, title, queryLower) {
+  const tokens = queryLower.split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return false;
+  const searchable = getSearchableUrlText(url);
+  const titleLower = (title || '').toLowerCase();
+
+  if (tokens.length === 1 && tokens[0].length <= 2) {
+    const tok = tokens[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const urlBoundary = new RegExp(`(^|[./\\-_])${tok}`, 'i');
+    const titleStart = new RegExp(`(^|[\\s\\-–—|:(])${tok}`, 'i');
+    // Bei 1-2 Buchstaben muss Domain/Pfad-Segment ODER ein Wortanfang im Titel matchen (nie "ebay" oder "udemy"!)
+    // Einzelne isolierte Buchstaben wie "und Y:" im Titel werden bei 1 Buchstaben ignoriert, wenn URL nicht matcht
+    if (urlBoundary.test(searchable)) return true;
+    if (tokens[0].length === 1) {
+      // Nur echte Wörter mit mind. 2 Buchstaben nach Wortanfang (z. B. "YouTube", nicht "X und Y")
+      return new RegExp(`(^|[\\s\\-–—|:(])${tok}[a-z0-9]`, 'i').test(titleLower);
+    }
+    return titleStart.test(titleLower);
+  }
+
+  return tokens.every((t) => searchable.includes(t) || titleLower.includes(t));
+}
+
+// Chrome-ähnliche Scoring-Funktion (Learned Shortcuts, Domain-Präfix, getippte URLs, Besuchshäufigkeit, Aktualität)
 function scoreHistoryItem(item, queryLower) {
   const now = Date.now();
   const ageHours = Math.max(0.1, (now - (item.lastVisitTime || 0)) / 3600000);
   const recencyBonus = ageHours < 24 ? 40 : ageHours < 168 ? 20 : ageHours < 720 ? 8 : 0;
 
-  let score = (item.typedCount || 0) * 35 + Math.min(item.visitCount || 1, 80) * 3 + recencyBonus;
+  let score =
+    getLearnedBoost(queryLower, item.url) +
+    (item.typedCount || 0) * 35 +
+    Math.min(item.visitCount || 1, 80) * 3 +
+    recencyBonus;
+
   try {
     const u = new URL(item.url);
     const host = u.hostname.replace(/^www\./, '').toLowerCase();
-    if (host.startsWith(queryLower)) score += 120;
-    else if (host.includes(queryLower)) score += 45;
-    // Hauptdomain (z. B. youtube.com/) gegenüber Unterseiten leicht bevorzugen
+    if (host.startsWith(queryLower)) score += 130;
+    else if (host.includes('.' + queryLower)) score += 70;
     if (u.pathname === '/' && !u.search) score += 30;
+    // Kanal-/Profil-Seiten (z. B. youtube.com/@BastiGHG) leicht bevorzugen gegenüber tiefen Studio-Unterseiten
+    if (u.pathname.startsWith('/@')) score += 45;
   } catch (_) {}
 
   const titleLower = (item.title || '').toLowerCase();
@@ -303,33 +366,22 @@ function rankHistorySnapshot(items, query) {
     const pastSearch = extractSearchQueryFromUrl(item.url);
     if (pastSearch) {
       const key = pastSearch.toLowerCase();
-      // Frühere Suche matchen (wie Chrome: startet mit oder Wort startet mit Eingabe)
-      const wordMatch = tokens.every((t) => key.startsWith(t) || key.includes(' ' + t) || (t.length >= 2 && key.includes(t)));
-      if (wordMatch && !seenSearches.has(key)) {
+      // Frühere Suche wie Chrome: bei kurzen Eingaben MUSS die Suche damit ANFANGEN (kein "X und Y" bei "y"!)
+      const searchMatches =
+        qLower.length <= 2
+          ? key.startsWith(qLower)
+          : tokens.every((t) => key.startsWith(t) || key.includes(' ' + t));
+      if (searchMatches && !seenSearches.has(key)) {
         seenSearches.add(key);
         searches.push({
           term: pastSearch,
-          score: (item.visitCount || 1) * 5 + (item.lastVisitTime || 0) / 1e11
+          score: getLearnedBoost(qLower, item.url) + (item.visitCount || 1) * 5 + (item.lastVisitTime || 0) / 1e11
         });
       }
       continue;
     }
 
-    const searchable = getSearchableUrlText(item.url);
-    const titleLower = (item.title || '').toLowerCase();
-    // Bei 1 Buchstaben: Domain, Pfad-Segment oder Wortanfang im Titel muss matchen (exakt wie Chrome!)
-    let matched = false;
-    if (tokens.length === 1 && tokens[0].length === 1) {
-      const ch = tokens[0];
-      const hostMatch = searchable.startsWith(ch) || searchable.includes('.' + ch) || searchable.includes('/' + ch);
-      const titleWordMatch = titleLower.startsWith(ch) || titleLower.includes(' ' + ch) || titleLower.includes('-' + ch);
-      matched = hostMatch || titleWordMatch;
-    } else {
-      const urlHit = tokens.every((t) => searchable.includes(t));
-      const titleHit = tokens.every((t) => titleLower.includes(t));
-      matched = urlHit || titleHit;
-    }
-    if (!matched) continue;
+    if (!matchesChromeQuery(item.url, item.title, qLower)) continue;
 
     const norm = item.url.split('#')[0];
     if (seenUrls.has(norm)) continue;
@@ -340,9 +392,36 @@ function rankHistorySnapshot(items, query) {
   searches.sort((a, b) => b.score - a.score);
   scoredPages.sort((a, b) => b.score - a.score);
 
+  // Deduplizierung pro Subdomain-Präfix (z. B. max. 1 Eintrag von studio.youtube.com/channel/... -> kein 4x Studio-Spam!)
+  const diversePages = [];
+  const subCounts = new Map();
+  for (const entry of scoredPages) {
+    let bucketKey = entry.item.url;
+    try {
+      const u = new URL(entry.item.url);
+      const host = u.hostname.replace(/^www\./, '').toLowerCase();
+      const firstSeg = u.pathname.split('/').filter(Boolean)[0] || '';
+      // Bei youtube.com/@Channel hat jeder Kanal seinen eigenen Platz; bei studio.youtube.com/channel max. 1!
+      if (host.startsWith('studio.')) {
+        bucketKey = `${host}/${firstSeg}`;
+      } else if (host === 'youtube.com' && firstSeg.startsWith('@')) {
+        bucketKey = `${host}/${firstSeg}`;
+      } else {
+        bucketKey = `${host}/${firstSeg}`;
+      }
+    } catch (_) {}
+
+    const limitForBucket = bucketKey.startsWith('studio.') ? 1 : 2;
+    const count = subCounts.get(bucketKey) || 0;
+    if (count >= limitForBucket) continue;
+    subCounts.set(bucketKey, count + 1);
+    diversePages.push(entry.item);
+    if (diversePages.length >= 10) break;
+  }
+
   return {
-    searches: searches.slice(0, 4).map((s) => s.term),
-    pages: scoredPages.slice(0, 10).map((p) => p.item)
+    searches: searches.slice(0, 3).map((s) => s.term),
+    pages: diversePages
   };
 }
 
@@ -360,13 +439,10 @@ function queryLocalCacheInstant(query) {
   historyQuery = q;
 
   const qLower = q.toLowerCase();
-  const tokens = qLower.split(/\s+/).filter(Boolean);
+  // Lesezeichen jetzt mit derselben strengen Chrome-Wortanfang-Regel (kein ebay/udemy/play bei "y"!)
   bookmarkMatches = preloadedBookmarks
-    .filter((b) => {
-      const hay = `${getSearchableUrlText(b.url)} ${(b.title || '').toLowerCase()}`;
-      return tokens.every((t) => hay.includes(t));
-    })
-    .slice(0, 4);
+    .filter((b) => matchesChromeQuery(b.url, b.title, qLower))
+    .slice(0, 3);
 }
 
 async function preloadChromeData() {
@@ -468,7 +544,9 @@ function findOpenTabForUrl(url) {
 
 function getFavicon(url) {
   try {
-    const host = new URL(url).hostname;
+    let host = new URL(url).hostname.toLowerCase();
+    // studio.youtube.com liefert bei Google's Favicon-Dienst oft das "G"-Icon -> youtube.com nutzen!
+    if (host.endsWith('.youtube.com')) host = 'www.youtube.com';
     return `https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(host)}`;
   } catch {
     return 'icons/icon48.png';
@@ -675,6 +753,9 @@ async function switchToExistingTab(tabId, windowId) {
 
 async function executeResult(res) {
   if (!res) return;
+  if (typedQuery.trim() && res.url) {
+    await recordLearnedShortcut(typedQuery, res.url, res.primary, res.kind);
+  }
   if (res.kind === 'switch-tab' && res.tabId) {
     if (await switchToExistingTab(res.tabId, res.windowId)) return;
   }
@@ -1012,17 +1093,15 @@ function renderSearchResults(allowAutocomplete = false) {
     });
   }
 
-  // b) Passende besuchte Seiten aus deinem Verlauf (genau wie Chrome: "Channel dashboard - YouTube Studio – studio.youtube.com/...")
+  // b) Passende offene Tabs (mit strengem Chrome-Matching!) & Verlauf (kompakt, max. 4-5 Treffer wie in Chrome)
   const qLower = q.toLowerCase();
-  const tokens = qLower.split(/\s+/).filter(Boolean);
   const matchingOpenTabs = openTabs
     .filter((t) => {
       const key = t.url.split('#')[0].replace(/\/$/, '').toLowerCase();
       if (seenUrls.has(key)) return false;
-      const hay = `${getSearchableUrlText(t.url)} ${(t.title || '').toLowerCase()}`;
-      return tokens.every((tok) => hay.includes(tok));
+      return matchesChromeQuery(t.url, t.title, qLower);
     })
-    .slice(0, 2);
+    .slice(0, 1);
 
   for (const t of matchingOpenTabs) {
     seenUrls.add(t.url.split('#')[0].replace(/\/$/, '').toLowerCase());
@@ -1041,7 +1120,7 @@ function renderSearchResults(allowAutocomplete = false) {
 
   let histCount = 0;
   for (const h of historyPages) {
-    if (histCount >= 5) break;
+    if (histCount >= 4) break;
     const key = h.url.split('#')[0].replace(/\/$/, '').toLowerCase();
     if (seenUrls.has(key)) continue;
     seenUrls.add(key);
@@ -1057,10 +1136,13 @@ function renderSearchResults(allowAutocomplete = false) {
     });
   }
 
+  let bmCount = 0;
   for (const bm of bookmarkMatches) {
+    if (bmCount >= 2) break;
     const key = bm.url.split('#')[0].replace(/\/$/, '').toLowerCase();
     if (seenUrls.has(key)) continue;
     seenUrls.add(key);
+    bmCount++;
     chromeUnifiedItems.push({
       kind: 'history',
       compact: true,
@@ -1072,7 +1154,7 @@ function renderSearchResults(allowAutocomplete = false) {
     });
   }
 
-  // c) Google-Suche & Live-Google-Vorschläge (🔍)
+  // c) Google-Suche & Live-Google-Vorschläge (kompakt begrenzt, damit die ganze Liste wie bei Chrome auf 1 Blick passt)
   chromeUnifiedItems.push({
     kind: 'google',
     compact: true,
@@ -1083,7 +1165,8 @@ function renderSearchResults(allowAutocomplete = false) {
     badge: ''
   });
 
-  const liveList = googleSuggestions.filter((s) => !pastLowerSet.has(s.toLowerCase())).slice(0, 4);
+  const liveLimit = Math.max(1, 8 - chromeUnifiedItems.length);
+  const liveList = googleSuggestions.filter((s) => !pastLowerSet.has(s.toLowerCase())).slice(0, liveLimit);
   for (const suggestion of liveList) {
     chromeUnifiedItems.push({
       kind: 'google',
@@ -1578,8 +1661,9 @@ chrome.storage.onChanged.addListener((changes, area) => {
   updateClock();
   setInterval(updateClock, 15000);
 
-  const data = await chrome.storage.local.get(['parkedTabs', 'newTabShortcuts', 'settings']);
+  const data = await chrome.storage.local.get(['parkedTabs', 'newTabShortcuts', 'settings', 'omniboxShortcuts']);
   parkedTabs = data.parkedTabs || [];
+  learnedShortcuts = data.omniboxShortcuts || {};
   parkAutoDeleteHours = Number(data.settings?.parkAutoDeleteHours ?? 72);
   shortcuts = Array.isArray(data.newTabShortcuts) ? data.newTabShortcuts : [...DEFAULT_SHORTCUTS];
   applyLayout(data.settings?.newTabLayout || 'top-left');
