@@ -1,6 +1,27 @@
 let parkedTabs = [];
+let parkAutoDeleteHours = 72;
 
 const $ = (id) => document.getElementById(id);
+
+function formatExpiryLabel(item) {
+  if (item.keepForever) return { text: '★ Gemerkt · läuft nicht ab', cls: 'kept' };
+  if (!parkAutoDeleteHours || parkAutoDeleteHours <= 0) return null;
+  const expiresAt = (item.parkedAt || Date.now()) + parkAutoDeleteHours * 3600 * 1000;
+  const remainMs = expiresAt - Date.now();
+  if (remainMs <= 0) return { text: 'Wird gleich gelöscht', cls: 'soon' };
+  const remainMin = Math.ceil(remainMs / 60000);
+  if (remainMin < 60) return { text: `Wird in ${remainMin} Min. gelöscht`, cls: 'soon' };
+  const remainHrs = Math.floor(remainMin / 60);
+  if (remainHrs < 24) {
+    return { text: `Wird in ${remainHrs} Std. gelöscht`, cls: remainHrs <= 6 ? 'soon' : '' };
+  }
+  const days = Math.floor(remainHrs / 24);
+  const hrs = remainHrs % 24;
+  return {
+    text: hrs > 0 ? `Wird in ${days} Tg. ${hrs} Std. gelöscht` : `Wird in ${days} Tg. gelöscht`,
+    cls: ''
+  };
+}
 
 let toastTimer = null;
 function showToast(msg, onUndo = null) {
@@ -125,11 +146,33 @@ function render() {
     meta.appendChild(timeSpan);
     meta.appendChild(reasonSpan);
 
+    const exp = formatExpiryLabel(item);
+    if (exp) {
+      const expSpan = document.createElement('span');
+      expSpan.className = `badge-expiry${exp.cls ? ' ' + exp.cls : ''}`;
+      expSpan.textContent = exp.text;
+      meta.appendChild(expSpan);
+    }
+
     info.appendChild(title);
     info.appendChild(meta);
 
     const actions = document.createElement('div');
     actions.className = 'parked-actions';
+
+    const btnStar = document.createElement('button');
+    btnStar.className = `btn btn-sm btn-keep-pin${item.keepForever ? ' active' : ''}`;
+    btnStar.textContent = item.keepForever ? '★ Gemerkt' : '☆ Merken';
+    btnStar.title = item.keepForever
+      ? 'Automatische Löschung wieder aktivieren'
+      : 'Merken – wird niemals automatisch gelöscht';
+    btnStar.onclick = async () => {
+      const next = parkedTabs.map((x) =>
+        x.id === item.id ? { ...x, keepForever: !x.keepForever } : x
+      );
+      await saveParked(next);
+      showToast(!item.keepForever ? 'Gemerkt – wird nicht automatisch gelöscht' : 'Merk-Schutz entfernt');
+    };
 
     const btnOpen = document.createElement('button');
     btnOpen.className = 'btn btn-primary btn-sm';
@@ -155,6 +198,7 @@ function render() {
       });
     };
 
+    actions.appendChild(btnStar);
     actions.appendChild(btnOpen);
     actions.appendChild(btnKeep);
     actions.appendChild(btnDel);
@@ -233,15 +277,19 @@ chrome.storage.onChanged.addListener((changes, area) => {
     parkedTabs = changes.parkedTabs.newValue || [];
     render();
   }
+  if (area === 'local' && changes.settings) {
+    parkAutoDeleteHours = Number(changes.settings.newValue?.parkAutoDeleteHours ?? 72);
+    render();
+  }
 });
 
 (async () => {
-  // Optionaler Suchfilter aus ?q=... (z. B. vom Liquid-Glass-Banner oder Omnibox)
   const params = new URLSearchParams(window.location.search);
   const qParam = params.get('q');
   if (qParam) $('searchInput').value = qParam;
 
-  const data = await chrome.storage.local.get('parkedTabs');
+  const data = await chrome.storage.local.get(['parkedTabs', 'settings']);
   parkedTabs = data.parkedTabs || [];
+  parkAutoDeleteHours = Number(data.settings?.parkAutoDeleteHours ?? 72);
   render();
 })();

@@ -5,6 +5,7 @@ const DEFAULT_SETTINGS = {
   freezeAfterMinutes: 5,
   parkEnabled: true,
   parkAfterMinutes: 30,
+  parkAutoDeleteHours: 72, // 0 = Nie, 24 = 24 Std., 72 = 3 Tage, 168 = 1 Woche, 336 = 2 Wochen, 720 = 30 Tage
 
   // Angepinnte Tabs: 'ignore' | 'freeze_only' | 'custom_both'
   pinnedMode: 'ignore',
@@ -59,6 +60,7 @@ async function saveSettings(newSettings) {
   const merged = { ...DEFAULT_SETTINGS, ...newSettings };
   await chrome.storage.local.set({ settings: merged });
   await applyUltraModeRules(merged);
+  await cleanupExpiredParkedTabs(merged);
   await syncParkedBookmarks(merged);
   await updateBadge(merged);
   return merged;
@@ -340,6 +342,30 @@ async function removeParkedByUrl(url) {
   if (remaining.length !== parkedTabs.length) {
     await chrome.storage.local.set({ parkedTabs: remaining });
   }
+}
+
+// Abgelaufene Parkplatz-Tabs automatisch löschen (außer gemerkte Tabs mit keepForever: true)
+async function cleanupExpiredParkedTabs(settingsArg) {
+  const settings = settingsArg || (await getSettings());
+  const maxHours = Number(settings.parkAutoDeleteHours) || 0;
+  if (maxHours <= 0) return 0;
+
+  const { parkedTabs = [] } = await chrome.storage.local.get('parkedTabs');
+  if (parkedTabs.length === 0) return 0;
+
+  const maxAgeMs = maxHours * 3600 * 1000;
+  const now = Date.now();
+  const kept = parkedTabs.filter((item) => {
+    if (item.keepForever) return true;
+    const age = now - (item.parkedAt || now);
+    return age < maxAgeMs;
+  });
+
+  const removedCount = parkedTabs.length - kept.length;
+  if (removedCount > 0) {
+    await chrome.storage.local.set({ parkedTabs: kept });
+  }
+  return removedCount;
 }
 
 // ---------- Chrome Adressleisten-Sync über eigenen Parkplatz-Lesezeichenordner ----------
@@ -745,6 +771,7 @@ async function runPeriodicCheck() {
   }
 
   await setSessionState({ tabActivity, formDirtyTabs, tabMemoryCache });
+  await cleanupExpiredParkedTabs(settings);
   await updateBadge(settings);
 }
 
@@ -772,6 +799,7 @@ async function initExtension() {
   const settings = await getSettings();
   await chrome.storage.local.set({ settings });
   await applyUltraModeRules(settings);
+  await cleanupExpiredParkedTabs(settings);
   await syncParkedBookmarks(settings);
 
   const { tabActivity } = await getSessionState();
@@ -983,13 +1011,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       sendResponse({
         domain: currentBase,
         exactRestored: !!exactMatch,
+        parkAutoDeleteHours: Number(settings.parkAutoDeleteHours) || 0,
         totalMatches: otherMatches.length,
         matches: otherMatches.slice(0, 3).map((m) => ({
           id: m.id,
           title: m.title,
           url: m.url,
           favIconUrl: m.favIconUrl || '',
-          parkedAt: m.parkedAt
+          parkedAt: m.parkedAt,
+          keepForever: !!m.keepForever
         }))
       });
       return;
@@ -1009,7 +1039,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }
       const tokens = q.split(/\s+/).filter((t) => t.length >= 2);
       const { parkedTabs = [] } = await chrome.storage.local.get('parkedTabs');
-      // Primär nach Link/Domain matchen; Titel nur als Ergänzung bei längeren Begriffen (>= 3 Zeichen)
       const urlMatches = parkedTabs.filter((item) => {
         const cleanLink = formatCleanLink(item.url, 220).toLowerCase();
         return tokens.every((tok) => cleanLink.includes(tok));
@@ -1025,6 +1054,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const matches = [...urlMatches, ...titleMatches];
       sendResponse({
         query: msg.query.trim(),
+        parkAutoDeleteHours: Number(settings.parkAutoDeleteHours) || 0,
         totalMatches: matches.length,
         matches: matches.slice(0, 4).map((m) => ({
           id: m.id,
@@ -1032,7 +1062,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           url: m.url,
           domain: extractDomain(m.url),
           favIconUrl: m.favIconUrl || '',
-          parkedAt: m.parkedAt
+          parkedAt: m.parkedAt,
+          keepForever: !!m.keepForever
         }))
       });
       return;

@@ -59,6 +59,7 @@ function populateForm(s) {
   $('freezeAfterMinutes').value = s.freezeAfterMinutes;
   $('parkEnabled').checked = !!s.parkEnabled;
   $('parkAfterMinutes').value = s.parkAfterMinutes;
+  $('parkAutoDeleteHours').value = String(s.parkAutoDeleteHours ?? 72);
 
   $('suggestParkedOnVisit').checked = s.suggestParkedOnVisit !== false;
   $('syncParkedToBookmarks').checked = s.syncParkedToBookmarks !== false;
@@ -101,6 +102,7 @@ async function saveAll(toastText = 'Einstellungen gesichert') {
     freezeAfterMinutes: freezeMin,
     parkEnabled: $('parkEnabled').checked,
     parkAfterMinutes: parkMin,
+    parkAutoDeleteHours: Number($('parkAutoDeleteHours').value) || 0,
 
     suggestParkedOnVisit: $('suggestParkedOnVisit').checked,
     syncParkedToBookmarks: $('syncParkedToBookmarks').checked,

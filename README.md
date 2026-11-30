@@ -52,7 +52,8 @@ Nutzt Chromes schnelle, native Netzwerk-Engine (`declarativeNetRequest`):
 ## 📦 Versionen & Releases (auch ältere Versionen laden)
 
 Alle veröffentlichten Versionen (inkl. fertiger ZIP-Dateien zum direkten Entpacken) findest du unter **[Releases](https://github.com/adomasmockaitis/chrome-ram-saver/releases)**:
-- **`v1.5.0`** *(aktuell)* – **1:1 Chrome-Verlauf & Suchverlauf (`🕒`) im Apple-Neuer-Tab:** Zapft lokal deinen echten Chrome-Verlauf an (besuchte Seiten + frühere Suchen mit kleinem Uhr-Symbol) – sauber kombiniert mit Standard-Website, Tab-Parkplatz und Live-Google-Vorschlägen
+- **`v1.6.0`** *(aktuell)* – **Auto-Löschen im Tab-Parkplatz** (einstellbar: 24 Std., 3 Tage, 1 Woche, 2 Wochen, 30 Tage oder Nie) inkl. Countdown *„wird in … gelöscht“* & **★ Merken**-Schutz + **1:1 Chrome-Omnibox-Flow** (inkl. *Zu Tab wechseln*, echte Lesezeichen, `🕒`-Suchverlauf, Verlauf & Live-Google direkt unter *Website* & *Tab-Parkplatz*)
+- **`v1.5.0`** – 1:1 Chrome-Verlauf & Suchverlauf (`🕒`) im Apple-Neuer-Tab
 - **`v1.4.3`** – Apple Fluid Interfaces (Spring-Physik, 1:1 Swipe, Aurora-Logo, graues Chrome-Tab-Icon, `Tab`-Navigation, `youtube + Space` Site-Search, flüssige Höhen-Animation & schlankere Kästchen)
 - **`v1.3.2`** – Apple Liquid-Glass Neuer Tab (Oben links / Zentriert) mit Live-Google-Vorschlägen & schwebendem Glas-Overlay
 - **`v1.2.2`** – Direkte Link-/Domain-fokussierte **`[📦 Parkplatz]`**-Vorschläge in der normalen Chrome-Adressleiste + Live-Vorschläge in der Google-Suche

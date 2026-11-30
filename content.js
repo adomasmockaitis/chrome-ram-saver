@@ -185,7 +185,19 @@
     if (old) old.remove();
   }
 
-  function showParkedSuggestionBanner({ domain, query, matches, totalMatches, exactRestored, mode = 'visit' }) {
+  function formatExpiryShort(parkedAt, keepForever, maxHours) {
+    if (keepForever) return '★ Gemerkt';
+    if (!maxHours || maxHours <= 0) return '';
+    const remainMs = (parkedAt || Date.now()) + maxHours * 3600 * 1000 - Date.now();
+    if (remainMs <= 0) return 'wird gleich gelöscht';
+    const mins = Math.ceil(remainMs / 60000);
+    if (mins < 60) return `wird in ${mins} Min. gelöscht`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `wird in ${hrs} Std. gelöscht`;
+    return `wird in ${Math.floor(hrs / 24)} Tg. gelöscht`;
+  }
+
+  function showParkedSuggestionBanner({ domain, query, matches, totalMatches, exactRestored, parkAutoDeleteHours = 0, mode = 'visit' }) {
     if (window.top !== window.self) return;
     removeExistingBanner();
 
@@ -567,7 +579,10 @@
         const meta = document.createElement('div');
         meta.className = 'item-meta';
         const domPart = m.domain ? `${m.domain} · ` : '';
-        meta.textContent = `${domPart}Geparkt ${formatRelativeTime(m.parkedAt)}`;
+        const expStr = formatExpiryShort(m.parkedAt, m.keepForever, parkAutoDeleteHours);
+        meta.textContent = expStr
+          ? `${domPart}${expStr}`
+          : `${domPart}Geparkt ${formatRelativeTime(m.parkedAt)}`;
 
         textWrap.appendChild(t);
         textWrap.appendChild(meta);
@@ -685,6 +700,7 @@
             query: resp.query,
             matches: resp.matches,
             totalMatches: resp.totalMatches,
+            parkAutoDeleteHours: resp.parkAutoDeleteHours || 0,
             mode: 'search'
           });
         } else {

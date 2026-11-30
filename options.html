@@ -13,7 +13,7 @@
         <img src="icons/icon128.png" alt="RAM Guard">
         <div>
           <h1>Einstellungen</h1>
-          <p>RAM Guard · Version 1.4</p>
+          <p>RAM Guard · Version 1.6</p>
         </div>
       </div>
       <div style="display:flex; gap:8px;">
@@ -76,6 +76,23 @@
             </div>
           </div>
           <input type="number" id="parkAfterMinutes" min="2" max="1440" step="1">
+        </div>
+
+        <div class="row">
+          <div class="row-leading">
+            <div class="row-info">
+              <label for="parkAutoDeleteHours">Geparkte Tabs automatisch löschen nach</label>
+              <small>Räumt vergessene Einträge im Tab-Parkplatz automatisch auf (zeigt überall „wird in … gelöscht“ an). Mit ★ gemerkte Tabs werden nie gelöscht.</small>
+            </div>
+          </div>
+          <select id="parkAutoDeleteHours">
+            <option value="0">Nie automatisch löschen</option>
+            <option value="24">24 Stunden</option>
+            <option value="72">3 Tagen (Empfohlen)</option>
+            <option value="168">1 Woche (7 Tage)</option>
+            <option value="336">2 Wochen (14 Tage)</option>
+            <option value="720">30 Tagen</option>
+          </select>
         </div>
       </div>
     </section>
