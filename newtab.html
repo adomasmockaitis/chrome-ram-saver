@@ -5,7 +5,7 @@
   <title>Neuer Tab – RAM Guard</title>
   <link rel="stylesheet" href="newtab.css">
 </head>
-<body>
+<body class="layout-top-left">
   <div class="ambient-bg" aria-hidden="true"></div>
 
   <!-- Floating Liquid Glass Top Bar -->
@@ -13,9 +13,14 @@
     <div class="glass-pill stats-pill" id="statsPill">
       <img src="icons/icon48.png" alt="RAM Guard">
       <span id="statsText">RAM Guard</span>
+      <span class="mini-clock" id="miniClock"></span>
     </div>
 
     <div class="top-actions">
+      <button class="glass-pill" id="btnToggleLayout" title="Position der Suchleiste wechseln (Oben links / Zentriert)">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18"/></svg>
+        <span id="layoutLabel">Oben links</span>
+      </button>
       <a class="glass-pill" href="parkplatz.html" id="linkParkplatz">
         <svg viewBox="0 0 24 24"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
         Parkplatz (<span id="parkCount">0</span>)

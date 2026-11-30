@@ -146,11 +146,67 @@ body {
   cursor: default;
 }
 
-/* Main Centered Stage */
+.mini-clock {
+  display: none;
+  padding-left: 8px;
+  margin-left: 2px;
+  border-left: 1px solid var(--sep);
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Main Stage – Default (Centered Spotlight) */
 .stage {
   max-width: 680px;
   margin: 4vh auto 60px;
   padding: 0 20px;
+}
+
+/* Layout Mode: Top-Left (direkt unter Chromes Adressleiste – Chrome-Feeling!) */
+body.layout-top-left .top-bar {
+  position: fixed;
+  top: 10px;
+  right: 16px;
+  left: auto;
+  padding: 0;
+  z-index: 30;
+  justify-content: flex-end;
+}
+
+body.layout-top-left .mini-clock {
+  display: inline;
+}
+
+body.layout-top-left .clock-block {
+  display: none;
+}
+
+body.layout-top-left .stage {
+  max-width: 690px;
+  margin: 0;
+  padding: 10px 18px 60px;
+}
+
+body.layout-top-left .search-glass {
+  height: 50px;
+  border-radius: 25px;
+}
+
+body.layout-top-left .results-glass {
+  margin-top: 6px;
+  border-radius: 20px;
+}
+
+body.layout-top-left .spotlight-wrap {
+  margin-bottom: 22px;
+}
+
+@media (max-width: 1180px) {
+  body.layout-top-left .top-bar {
+    position: static;
+    padding: 10px 18px 0;
+    justify-content: space-between;
+  }
 }
 
 .clock-block {

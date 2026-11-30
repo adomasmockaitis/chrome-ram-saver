@@ -36,12 +36,25 @@ const $ = (id) => document.getElementById(id);
 
 function updateClock() {
   const now = new Date();
-  $('clock').textContent = now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  const timeStr = now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  $('clock').textContent = timeStr;
+  const mini = $('miniClock');
+  if (mini) mini.textContent = timeStr;
   $('date').textContent = now.toLocaleDateString('de-DE', {
     weekday: 'long',
     day: 'numeric',
     month: 'long'
   });
+}
+
+let currentLayout = 'top-left';
+
+function applyLayout(layout) {
+  currentLayout = layout === 'centered' ? 'centered' : 'top-left';
+  document.body.classList.toggle('layout-top-left', currentLayout === 'top-left');
+  document.body.classList.toggle('layout-centered', currentLayout === 'centered');
+  const lbl = $('layoutLabel');
+  if (lbl) lbl.textContent = currentLayout === 'top-left' ? 'Oben links' : 'Zentriert';
 }
 
 function formatCleanLink(url, maxLen = 58) {
@@ -453,6 +466,25 @@ $('btnSaveSc').addEventListener('click', async () => {
   renderShortcuts();
 });
 
+$('btnToggleLayout').addEventListener('click', async () => {
+  const next = currentLayout === 'top-left' ? 'centered' : 'top-left';
+  applyLayout(next);
+  const resp = await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' });
+  const settings = { ...(resp?.settings || {}), newTabLayout: next };
+  await chrome.runtime.sendMessage({ type: 'SAVE_SETTINGS', settings });
+  $('searchInput').focus();
+});
+
+// Falls der Nutzer irgendwo auf der Seite zu tippen beginnt, automatisch ins Suchfeld fokussieren
+document.addEventListener('keydown', (e) => {
+  if (!$('shortcutModal').classList.contains('hidden')) return;
+  if (document.activeElement === $('searchInput')) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key.length === 1) {
+    $('searchInput').focus();
+  }
+});
+
 $('btnDisableNewTab').addEventListener('click', async () => {
   const resp = await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' });
   const settings = { ...(resp?.settings || {}), customNewTabEnabled: false };
@@ -480,9 +512,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
   updateClock();
   setInterval(updateClock, 15000);
 
-  const data = await chrome.storage.local.get(['parkedTabs', 'newTabShortcuts']);
+  const data = await chrome.storage.local.get(['parkedTabs', 'newTabShortcuts', 'settings']);
   parkedTabs = data.parkedTabs || [];
   shortcuts = Array.isArray(data.newTabShortcuts) ? data.newTabShortcuts : [...DEFAULT_SHORTCUTS];
+  applyLayout(data.settings?.newTabLayout || 'top-left');
 
   renderShortcuts();
   renderRecentParked();
@@ -493,5 +526,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
     $('statsText').textContent = `${tabs.length} Tabs · ${frozen} eingefroren`;
   } catch (_) {}
 
-  $('searchInput').focus();
+  const input = $('searchInput');
+  input.focus();
+  requestAnimationFrame(() => input.focus());
+  setTimeout(() => input.focus(), 60);
 })();

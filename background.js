@@ -16,6 +16,7 @@ const DEFAULT_SETTINGS = {
   suggestParkedOnVisit: true,
   syncParkedToBookmarks: true,
   customNewTabEnabled: true,
+  newTabLayout: 'top-left', // 'top-left' | 'centered'
 
   autoCloseDuplicates: true,
   duplicatesScope: 'all', // 'all' | 'window'
@@ -829,7 +830,19 @@ chrome.tabs.onCreated.addListener(async (tab) => {
   if (isDefaultNewTab && !tab.incognito) {
     const settings = await getSettings();
     if (settings.customNewTabEnabled) {
-      chrome.tabs.update(tab.id, { url: chrome.runtime.getURL('newtab.html') }).catch(() => {});
+      // Neuen Tab direkt auf newtab.html öffnen & leeren chrome://newtab schließen ->
+      // Chrome setzt den Cursor automatisch in unsere Suchleiste statt in die Adressleiste!
+      try {
+        await chrome.tabs.create({
+          url: chrome.runtime.getURL('newtab.html'),
+          index: tab.index,
+          windowId: tab.windowId,
+          active: true
+        });
+        await chrome.tabs.remove(tab.id).catch(() => {});
+      } catch (_) {
+        chrome.tabs.update(tab.id, { url: chrome.runtime.getURL('newtab.html') }).catch(() => {});
+      }
     }
   }
 });
