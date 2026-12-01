@@ -13,7 +13,7 @@
         <img src="icons/icon48.png" alt="RAM Guard">
         <div>
           <h1>RAM Guard</h1>
-          <span class="subtitle">v1.8.0 · Aktiv</span>
+          <span class="subtitle">v1.9.0 · Aktiv</span>
         </div>
       </div>
       <div class="header-actions">
@@ -26,6 +26,15 @@
         </button>
       </div>
     </header>
+
+    <!-- Update-Karte (nur sichtbar, wenn eine neuere Version auf GitHub verfügbar ist) -->
+    <section id="updateCard" class="update-card hidden" aria-live="polite">
+      <div class="update-text">
+        <strong id="updateTitle">Update verfügbar</strong>
+        <small id="updateSub">Neue Version bereit</small>
+      </div>
+      <button id="btnRunUpdate" class="update-btn" type="button">Jetzt updaten</button>
+    </section>
 
     <!-- Grouped Metrics Card -->
     <section class="stats-card" aria-label="Speicher-Übersicht">

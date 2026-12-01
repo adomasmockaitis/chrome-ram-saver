@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <title>Willkommen bei RAM Guard – Einrichtung</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .ob-container {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 20px 20px 64px;
+    }
+    .ob-progress {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .ob-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--fill-secondary);
+      transition: width 220ms var(--spring), background 200ms ease;
+    }
+    .ob-dot.done { background: var(--blue-soft-hover); }
+    .ob-dot.active {
+      width: 24px;
+      background: var(--blue);
+    }
+    .ob-step { display: none; }
+    .ob-step.active {
+      display: block;
+      animation: paneFade 180ms ease-out;
+    }
+    .ob-hero {
+      padding: 4px 4px 18px;
+    }
+    .ob-hero h2 {
+      font-size: 23px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+    }
+    .ob-hero p {
+      margin-top: 6px;
+      font-size: 13.5px;
+      color: var(--label-secondary);
+    }
+    .choice-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .choice-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 16px;
+      border-radius: var(--radius-card);
+      background: var(--bg-card);
+      border: 1.5px solid var(--separator);
+      text-align: left;
+      font-family: inherit;
+      color: var(--label);
+      cursor: pointer;
+      transition: border-color 150ms ease, background 150ms ease, transform 120ms var(--spring), box-shadow 150ms ease;
+    }
+    .choice-card:hover {
+      background: var(--bg-card-secondary);
+    }
+    .choice-card:active {
+      transform: scale(0.985);
+    }
+    .choice-card[aria-checked="true"] {
+      border-color: var(--blue);
+      background: var(--blue-soft);
+      box-shadow: 0 0 0 1px var(--blue);
+    }
+    .choice-preview {
+      height: 76px;
+      border-radius: 12px;
+      border: 0.5px solid var(--separator);
+      background: var(--bg-grouped);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+    }
+    .preview-chrome-bar {
+      width: 82%;
+      height: 14px;
+      border-radius: 999px;
+      background: #FFFFFF;
+      border: 0.5px solid rgba(0, 0, 0, 0.14);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+    }
+    .preview-chrome-dots {
+      display: flex;
+      gap: 8px;
+    }
+    .preview-chrome-dots span {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--fill-secondary);
+    }
+    .preview-apple-bar {
+      width: 82%;
+      height: 18px;
+      border-radius: 999px;
+      background: rgba(0, 102, 214, 0.16);
+      border: 1px solid rgba(0, 102, 214, 0.35);
+    }
+    .preview-apple-tiles {
+      display: flex;
+      gap: 7px;
+    }
+    .preview-apple-tiles span {
+      width: 24px;
+      height: 18px;
+      border-radius: 6px;
+      background: var(--bg-card);
+      border: 0.5px solid var(--separator);
+    }
+    .choice-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .choice-title {
+      font-size: 14.5px;
+      font-weight: 700;
+    }
+    .choice-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--blue);
+      color: #FFFFFF;
+    }
+    .choice-desc {
+      font-size: 12.5px;
+      color: var(--label-secondary);
+      line-height: 1.42;
+    }
+    .wl-chips-select {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .wl-chip-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 32px;
+      padding: 5px 13px;
+      border-radius: 999px;
+      border: 1px solid var(--separator);
+      background: var(--bg-card-secondary);
+      color: var(--label);
+      font-size: 12.5px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+    .wl-chip-btn:hover {
+      background: var(--fill-tertiary);
+    }
+    .wl-chip-btn[aria-pressed="true"] {
+      background: var(--green-soft);
+      border-color: var(--green);
+      color: var(--green-text);
+    }
+    .ob-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 24px;
+      padding: 14px 16px;
+      border-radius: var(--radius-card);
+      background: var(--bg-card);
+      border: 0.5px solid var(--separator);
+    }
+    .ob-footer-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="ob-container">
+    <header class="glass-nav">
+      <div class="brand">
+        <img src="icons/icon128.png" alt="RAM Guard">
+        <div>
+          <h1>Willkommen bei RAM Guard</h1>
+          <p id="stepCounter">Schritt 1 von 5 · Schnelleinrichtung</p>
+        </div>
+      </div>
+      <div class="ob-progress" id="obProgress" aria-label="Fortschritt">
+        <span class="ob-dot active"></span>
+        <span class="ob-dot"></span>
+        <span class="ob-dot"></span>
+        <span class="ob-dot"></span>
+        <span class="ob-dot"></span>
+      </div>
+    </header>
+
+    <!-- Schritt 1: Design wählen -->
+    <section class="ob-step active" data-step="1">
+      <div class="ob-hero">
+        <h2>Wie soll dein Neuer Tab aussehen?</h2>
+        <p>Beim Öffnen eines neuen Tabs steht der Cursor sofort im Suchfeld – mit deinen passenden Tabs aus dem Tab-Parkplatz direkt oben.</p>
+      </div>
+
+      <div class="choice-grid" id="themeChoices" role="radiogroup" aria-label="Neuer-Tab-Design">
+        <button type="button" class="choice-card" role="radio" aria-checked="true" data-theme="chrome">
+          <div class="choice-preview" aria-hidden="true">
+            <div style="font-size:16px;font-weight:700;letter-spacing:-0.5px;">
+              <span style="color:#4285F4">G</span><span style="color:#EA4335">o</span><span style="color:#FBBC05">o</span><span style="color:#4285F4">g</span><span style="color:#34A853">l</span><span style="color:#EA4335">e</span>
+            </div>
+            <div class="preview-chrome-bar"></div>
+            <div class="preview-chrome-dots"><span></span><span></span><span></span></div>
+          </div>
+          <div class="choice-head">
+            <span class="choice-title">Chrome-1:1-Look</span>
+            <span class="choice-badge">Empfohlen</span>
+          </div>
+          <span class="choice-desc">1:1 wie Chromes eigener Neuer Tab – übernimmt automatisch deine Chrome-Farben, Konto-Avatar &amp; Verknüpfungen.</span>
+        </button>
+
+        <button type="button" class="choice-card" role="radio" aria-checked="false" data-theme="apple">
+          <div class="choice-preview" aria-hidden="true">
+            <div class="preview-apple-bar"></div>
+            <div class="preview-apple-tiles"><span></span><span></span><span></span></div>
+          </div>
+          <div class="choice-head">
+            <span class="choice-title">Apple Liquid Glass</span>
+          </div>
+          <span class="choice-desc">Ruhiges macOS/Spotlight-Design mit dezentem Ambient-Hintergrund, Glas-Suchleiste &amp; Uhrzeit.</span>
+        </button>
+      </div>
+
+      <div class="card">
+        <div class="row">
+          <div class="row-leading">
+            <div class="row-info">
+              <label for="obCustomNewTab">Neuer Tab mit Parkplatz-Suche aktivieren</label>
+              <small>Wenn AUS, bleibt Chromes Standard-Neuer-Tab komplett unverändert (Duplikat-, Spar- &amp; Park-Funktionen laufen weiter).</small>
+            </div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="obCustomNewTab" checked>
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="row">
+          <div class="row-leading">
+            <div class="row-info">
+              <label for="obUseDeviceColors">Chrome-Farben &amp; Verknüpfungen automatisch übernehmen</label>
+              <small>Passt Hintergrund, Akzentfarbe &amp; Startseiten-Links automatisch an dein Chrome-Profil an.</small>
+            </div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="obUseDeviceColors" checked>
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- Schritt 2: Spar-Profil & Parkplatz -->
+    <section class="ob-step" data-step="2">
+      <div class="ob-hero">
+        <h2>Wie stark soll RAM Guard sparen?</h2>
+        <p>Stufe 1 friert inaktive Tabs im Hintergrund ein (0 RAM), Stufe 2 räumt sie später ordentlich in deinen Tab-Parkplatz.</p>
+      </div>
+
+      <div class="choice-grid" id="profileChoices" role="radiogroup" aria-label="Spar-Profil">
+        <button type="button" class="choice-card" role="radio" aria-checked="false" data-profile="aggressive" data-freeze="3" data-park="20">
+          <div class="choice-head">
+            <span class="choice-title">Aggressiv</span>
+          </div>
+          <span class="choice-desc"><strong>3 Min.</strong> einfrieren · <strong>20 Min.</strong> parken<br>Ideal für Laptops mit wenig RAM oder sehr vielen offenen Tabs.</span>
+        </button>
+
+        <button type="button" class="choice-card" role="radio" aria-checked="true" data-profile="balanced" data-freeze="5" data-park="30">
+          <div class="choice-head">
+            <span class="choice-title">Ausgewogen</span>
+            <span class="choice-badge">Empfohlen</span>
+          </div>
+          <span class="choice-desc"><strong>5 Min.</strong> einfrieren · <strong>30 Min.</strong> parken<br>Spart massiv Speicher ohne im Alltag zu stören.</span>
+        </button>
+
+        <button type="button" class="choice-card" role="radio" aria-checked="false" data-profile="gentle" data-freeze="15" data-park="60">
+          <div class="choice-head">
+            <span class="choice-title">Sanft</span>
+          </div>
+          <span class="choice-desc"><strong>15 Min.</strong> einfrieren · <strong>60 Min.</strong> parken<br>Für Workstations mit viel RAM.</span>
+        </button>
+      </div>
+
+      <div class="card">
+        <div class="row">
+          <div class="row-leading">
+            <div class="row-info">
+              <label for="obParkAutoDelete">Geparkte Tabs automatisch löschen nach</label>
+              <small>Zeigt überall einen Countdown („wird in … gelöscht“). Mit ★ gemerkte Tabs werden nie gelöscht.</small>
+            </div>
+          </div>
+          <select id="obParkAutoDelete">
+            <option value="24">24 Stunden</option>
+            <option value="72" selected>3 Tagen (Empfohlen)</option>
+            <option value="168">1 Woche (7 Tage)</option>
+            <option value="0">Nie automatisch löschen</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <!-- Schritt 3: Schutz & Whitelist -->
+    <section class="ob-step" data-step="3">
+      <div class="ob-hero">
+        <h2>Schutz &amp; Whitelist</h2>
+        <p>Wichtige Tabs werden niemals unterbrochen – ungespeicherte Eingaben und laufende Medien bleiben geschützt.</p>
+      </div>
+
+      <section class="section-group">
+        <div class="card">
+          <div class="row">
+            <div class="row-leading">
+              <div class="row-info">
+                <label for="obProtectAudible">Tabs mit laufendem Audio schützen</label>
+                <small>Musik, Podcasts, Videos oder Video-Calls laufen ungestört weiter.</small>
+              </div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="obProtectAudible" checked>
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="row">
+            <div class="row-leading">
+              <div class="row-info">
+                <label for="obProtectForms">Ungespeicherte Formulare &amp; Eingaben schützen</label>
+                <small>Erkennt getippten Text in Formularen, E-Mails und Eingabefeldern.</small>
+              </div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="obProtectForms" checked>
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="row">
+            <div class="row-leading">
+              <div class="row-info">
+                <label for="obPinnedMode">Angepinnte Tabs</label>
+                <small>Wie sollen dauerhaft angepinnte Tabs behandelt werden?</small>
+              </div>
+            </div>
+            <select id="obPinnedMode">
+              <option value="ignore" selected>Komplett ignorieren</option>
+              <option value="freeze_only">Nur einfrieren (nie parken)</option>
+              <option value="custom_both">Eigene Timer für beides</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <section class="section-group">
+        <div class="section-header">Schnell-Whitelist (anklicken zum Schützen)</div>
+        <div class="card card-padded">
+          <div class="wl-chips-select" id="obWhitelistChips">
+            <button type="button" class="wl-chip-btn" data-domain="mail.google.com" aria-pressed="false">Gmail</button>
+            <button type="button" class="wl-chip-btn" data-domain="web.whatsapp.com" aria-pressed="false">WhatsApp Web</button>
+            <button type="button" class="wl-chip-btn" data-domain="open.spotify.com" aria-pressed="false">Spotify</button>
+            <button type="button" class="wl-chip-btn" data-domain="discord.com" aria-pressed="false">Discord</button>
+            <button type="button" class="wl-chip-btn" data-domain="youtube.com" aria-pressed="false">YouTube</button>
+            <button type="button" class="wl-chip-btn" data-domain="chatgpt.com" aria-pressed="false">ChatGPT</button>
+          </div>
+          <div style="display:flex; gap:8px; margin-top:12px;">
+            <input type="text" id="obCustomWhitelist" placeholder="Weitere Domain, z. B. moodle.tu-darmstadt.de" aria-label="Eigene Domain zur Whitelist hinzufügen" style="flex:1;">
+            <button type="button" id="obAddCustomWl" class="btn btn-tinted">Hinzufügen</button>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <!-- Schritt 4: Ultra-Sparmodus & Auto-Updates -->
+    <section class="ob-step" data-step="4">
+      <div class="ob-hero">
+        <h2>Ultra-Sparmodus &amp; Auto-Updates</h2>
+        <p>Blockiere unnötige Hintergrund-Skripte und bleib auf Wunsch automatisch auf dem neuesten Stand.</p>
+      </div>
+
+      <div class="card">
+        <div class="row">
+          <div class="row-leading">
+            <div class="icon-badge bg-green" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            </div>
+            <div class="row-info">
+              <label for="obUltraMode">Ultra-Sparmodus aktivieren</label>
+              <small>Blockiert bekannte Tracker-/Werbe-Skripte über Chromes native Engine und pausiert Autoplay-Videos (Whitelist bleibt unangetastet).</small>
+            </div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="obUltraMode">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="row">
+          <div class="row-leading">
+            <div class="icon-badge bg-blue" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            </div>
+            <div class="row-info">
+              <label for="obAutoUpdate">Täglich automatisch nach Updates suchen</label>
+              <small>Prüft 1× am Tag auf GitHub Releases – per 1-Klick-Button im Popup aktualisierst du RAM Guard sofort.</small>
+            </div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="obAutoUpdate" checked>
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="info-box accent-green">
+        <h3>Jederzeit anpassbar</h3>
+        <ul>
+          <li>Alle Schalter lassen sich später jederzeit in den <strong>Einstellungen</strong> oder direkt im <strong>Popup</strong> umschalten.</li>
+          <li>Wenn du den Ultra-Sparmodus ausschaltest, werden alle Regeln sofort deaktiviert – Cookies oder Logins werden nie gelöscht.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Schritt 5: Fertig -->
+    <section class="ob-step" data-step="5">
+      <div class="ob-hero">
+        <h2>Alles eingerichtet!</h2>
+        <p id="obSummaryText">Deine Einstellungen wurden gesichert. RAM Guard spart ab sofort automatisch Speicher.</p>
+      </div>
+
+      <div class="info-box accent-blue" style="margin-top:0;">
+        <h3>Die wichtigsten Tastenkürzel</h3>
+        <ul>
+          <li><strong>Alt + Shift + F</strong> → Alle anderen Tabs sofort einfrieren</li>
+          <li><strong>Alt + Shift + P</strong> → Alle anderen Tabs sofort in den Parkplatz verschieben</li>
+          <li><strong>Alt + Shift + O</strong> → Tab-Parkplatz öffnen</li>
+          <li><strong>Adressleiste: <code>p</code> + Leerzeichen</strong> → Geparkte Tabs direkt durchsuchen</li>
+          <li><strong>Strg + ,</strong> (bzw. <strong>⌘ + ,</strong>) → Einstellungen öffnen</li>
+        </ul>
+      </div>
+
+      <div class="section-footer" style="padding-left:4px; margin-top:10px;">
+        Tipp: Pinne <strong>RAM Guard</strong> über das Puzzle-Symbol oben rechts in Chrome an, damit du deinen gesparten RAM immer im Blick hast.
+      </div>
+    </section>
+
+    <footer class="ob-footer">
+      <button type="button" id="btnSkip" class="btn">Überspringen</button>
+      <div class="ob-footer-right">
+        <button type="button" id="btnPrev" class="btn hidden">Zurück</button>
+        <button type="button" id="btnNext" class="btn btn-primary">Weiter</button>
+      </div>
+    </footer>
+  </div>
+
+  <script src="onboarding.js"></script>
+</body>
+</html>

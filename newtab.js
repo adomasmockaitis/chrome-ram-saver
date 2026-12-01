@@ -110,14 +110,260 @@ function updateClock() {
   }
 }
 
-let currentLayout = 'top-left';
+let currentLayout = 'centered';
+let currentSettings = {
+  newTabTheme: 'chrome',
+  newTabLayout: 'centered',
+  chromeThemeMode: 'system',
+  chromeThemeSeed: '',
+  chromeThemeUseDevice: true
+};
+let nativeChromeProfile = null;
+let hasCustomShortcutsSaved = false;
+
+const GOOGLE_APPS = [
+  { name: 'Suche', url: 'https://www.google.com', domain: 'google.com' },
+  { name: 'Maps', url: 'https://maps.google.com', domain: 'maps.google.com' },
+  { name: 'YouTube', url: 'https://www.youtube.com', domain: 'youtube.com' },
+  { name: 'Gmail', url: 'https://mail.google.com', domain: 'mail.google.com' },
+  { name: 'Drive', url: 'https://drive.google.com', domain: 'drive.google.com' },
+  { name: 'Kalender', url: 'https://calendar.google.com', domain: 'calendar.google.com' },
+  { name: 'Docs', url: 'https://docs.google.com', domain: 'docs.google.com' },
+  { name: 'Fotos', url: 'https://photos.google.com', domain: 'photos.google.com' },
+  { name: 'Übersetzer', url: 'https://translate.google.com', domain: 'translate.google.com' },
+  { name: 'Gemini', url: 'https://gemini.google.com', domain: 'gemini.google.com' }
+];
 
 function applyLayout(layout) {
-  currentLayout = layout === 'centered' ? 'centered' : 'top-left';
-  document.body.classList.toggle('layout-top-left', currentLayout === 'top-left');
-  document.body.classList.toggle('layout-centered', currentLayout === 'centered');
+  currentLayout = layout === 'top-left' ? 'top-left' : 'centered';
+  const rootEl = document.documentElement || document.body;
+  if (rootEl?.classList) {
+    rootEl.classList.toggle('layout-top-left', currentLayout === 'top-left');
+    rootEl.classList.toggle('layout-centered', currentLayout === 'centered');
+  }
   const lbl = $('layoutLabel');
   if (lbl) lbl.textContent = currentLayout === 'top-left' ? 'Oben links' : 'Zentriert';
+}
+
+function updateGoogleLogo(scheme) {
+  const img = $('googleLogo');
+  const fb = $('googleLogoFallback');
+  if (!img) return;
+  const dark = scheme === 'dark';
+  const svg = dark
+    ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 272 92"><text x="136" y="70" text-anchor="middle" font-family="Product Sans, Segoe UI, Arial, sans-serif" font-size="76" font-weight="500" letter-spacing="-2.5" fill="#FFFFFF">Google</text></svg>`
+    : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 272 92"><text x="136" y="70" text-anchor="middle" font-family="Product Sans, Segoe UI, Arial, sans-serif" font-size="76" font-weight="600" letter-spacing="-2.5"><tspan fill="#4285F4">G</tspan><tspan fill="#EA4335">o</tspan><tspan fill="#FBBC05">o</tspan><tspan fill="#4285F4">g</tspan><tspan fill="#34A853">l</tspan><tspan fill="#EA4335">e</tspan></text></svg>`;
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  if (fb) fb.classList.add('hidden');
+}
+
+function applyFullTheme() {
+  const theme = currentSettings.newTabTheme === 'apple' ? 'apple' : 'chrome';
+  const layout = currentSettings.newTabLayout === 'top-left' ? 'top-left' : 'centered';
+  applyLayout(layout);
+
+  const prefersDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const T = window.RAMGuardTheme;
+  let scheme = prefersDark ? 'dark' : 'light';
+  let tokens = null;
+  let resolvedSeed = '';
+
+  if (T) {
+    const resolved = T.resolveTheme(currentSettings, nativeChromeProfile, prefersDark);
+    scheme = resolved.scheme;
+    tokens = resolved.tokens;
+    resolvedSeed = resolved.seed;
+    const state = { theme, layout, scheme, tokens };
+    T.applyToDocument(state);
+    T.saveCache(state);
+  } else if (document.documentElement?.dataset) {
+    document.documentElement.dataset.theme = theme;
+  }
+
+  updateGoogleLogo(scheme);
+  const czLabel = $('customizeLabel');
+  if (czLabel) czLabel.textContent = theme === 'apple' ? 'Anpassen' : 'Chrome anpassen';
+  syncCustomizeUI(resolvedSeed);
+}
+
+function renderGoogleAppsPopover() {
+  const pop = $('appsPopover');
+  if (!pop || pop.children.length > 0) return;
+  for (const app of GOOGLE_APPS) {
+    const a = document.createElement('a');
+    a.className = 'app-item';
+    a.href = app.url;
+    a.setAttribute('role', 'menuitem');
+    const iconBox = document.createElement('span');
+    iconBox.className = 'app-icon';
+    const img = document.createElement('img');
+    img.src = `https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(app.domain)}`;
+    img.alt = '';
+    img.onerror = () => { iconBox.textContent = app.name.slice(0, 1); };
+    iconBox.appendChild(img);
+    const label = document.createElement('span');
+    label.textContent = app.name;
+    a.appendChild(iconBox);
+    a.appendChild(label);
+    pop.appendChild(a);
+  }
+}
+
+function renderAccountAvatar(account) {
+  const link = $('avatarLink');
+  const img = $('avatarImg');
+  const init = $('avatarInitial');
+  const person = $('avatarPerson');
+  if (!link || !img || !init || !person) return;
+
+  if (account?.name || account?.email) {
+    link.title = account.email ? `${account.name || account.email} (${account.email})` : account.name;
+  }
+
+  if (account?.pictureUrl) {
+    img.src = account.pictureUrl;
+    img.onload = () => {
+      img.classList.remove('hidden');
+      init.classList.add('hidden');
+      person.classList.add('hidden');
+    };
+    img.onerror = () => {
+      img.classList.add('hidden');
+      const ch = (account.givenName || account.name || account.email || '').trim().slice(0, 1).toUpperCase();
+      if (ch) {
+        init.textContent = ch;
+        init.classList.remove('hidden');
+        person.classList.add('hidden');
+      }
+    };
+  } else if (account?.givenName || account?.name || account?.email) {
+    const ch = (account.givenName || account.name || account.email).trim().slice(0, 1).toUpperCase();
+    init.textContent = ch;
+    init.classList.remove('hidden');
+    img.classList.add('hidden');
+    person.classList.add('hidden');
+  }
+}
+
+function buildCustomizePalette() {
+  const wrap = $('czPalette');
+  const T = window.RAMGuardTheme;
+  if (!wrap || !T || wrap.children.length > 0) return;
+
+  for (const hex of T.PALETTE) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'swatch';
+    btn.dataset.seed = hex;
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', 'false');
+    btn.title = hex;
+    const disc = document.createElement('span');
+    disc.className = 'disc';
+    const [h, s] = T.rgbToHsl(...(T.hexToRgb(hex) || [90, 100, 130]));
+    const lightHalf = T.hslToHex(h, Math.min(s, 0.75), 0.78);
+    const mutedHalf = T.hslToHex(h, Math.min(s * 0.45, 0.3), 0.48);
+    disc.style.background = `conic-gradient(from 90deg, ${mutedHalf} 0 90deg, ${lightHalf} 90deg 180deg, ${hex} 180deg 360deg)`;
+    btn.appendChild(disc);
+    btn.addEventListener('click', () => {
+      updateNewTabSetting({ chromeThemeSeed: hex, chromeThemeUseDevice: false });
+    });
+    wrap.appendChild(btn);
+  }
+
+  // 16. Kachel: Eigene Farbe (Pipette)
+  const custom = document.createElement('label');
+  custom.className = 'swatch custom';
+  custom.title = 'Eigene Farbe wählen';
+  custom.innerHTML = '<span class="disc" aria-hidden="true">✎</span><input type="color" id="czCustomColor" aria-label="Eigene Farbe wählen">';
+  wrap.appendChild(custom);
+  const picker = $('czCustomColor');
+  if (picker) {
+    picker.addEventListener('input', (e) => {
+      updateNewTabSetting({ chromeThemeSeed: e.target.value.toUpperCase(), chromeThemeUseDevice: false });
+    });
+  }
+}
+
+function syncCustomizeUI(resolvedSeed = '') {
+  const setGroup = (id, val) => {
+    const g = $(id);
+    if (!g) return;
+    g.querySelectorAll('button[data-value]').forEach((b) => {
+      b.setAttribute('aria-checked', String(b.dataset.value === val));
+    });
+  };
+  setGroup('czTheme', currentSettings.newTabTheme === 'apple' ? 'apple' : 'chrome');
+  setGroup('czLayout', currentSettings.newTabLayout === 'top-left' ? 'top-left' : 'centered');
+  setGroup('czMode', currentSettings.chromeThemeMode || 'system');
+
+  const wrap = $('czPalette');
+  const activeSeed = (currentSettings.chromeThemeUseDevice ? resolvedSeed : currentSettings.chromeThemeSeed || '').toUpperCase();
+  if (wrap) {
+    wrap.querySelectorAll('.swatch[data-seed]').forEach((btn) => {
+      btn.setAttribute('aria-checked', String(btn.dataset.seed.toUpperCase() === activeSeed));
+    });
+  }
+  const devToggle = $('czUseDevice');
+  if (devToggle) devToggle.checked = currentSettings.chromeThemeUseDevice !== false;
+  const hint = $('czDeviceHint');
+  if (hint) {
+    hint.textContent = nativeChromeProfile?.themeSeed
+      ? `Aktiv aus Chrome-Profil (${nativeChromeProfile.profile})`
+      : 'Farben direkt aus deinem Chrome-Profil (via Installer)';
+  }
+}
+
+async function updateNewTabSetting(patch) {
+  currentSettings = { ...currentSettings, ...patch };
+  applyFullTheme();
+  try {
+    const resp = await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' });
+    const merged = { ...(resp?.settings || {}), ...patch };
+    await chrome.runtime.sendMessage({ type: 'SAVE_SETTINGS', settings: merged });
+  } catch (_) {}
+}
+
+async function saveShortcutsEverywhere(list) {
+  hasCustomShortcutsSaved = true;
+  await chrome.storage.local.set({ newTabShortcuts: list });
+  try {
+    if (chrome.storage.sync) {
+      await chrome.storage.sync.set({ newTabShortcuts: list.slice(0, 12) });
+    }
+  } catch (_) {}
+}
+
+async function loadInitialShortcuts(localSaved) {
+  if (Array.isArray(localSaved) && localSaved.length > 0) {
+    hasCustomShortcutsSaved = true;
+    return localSaved;
+  }
+  // 1) Sync-Speicher (falls auf anderem PC bereits eingerichtet)
+  try {
+    if (chrome.storage.sync) {
+      const synced = await chrome.storage.sync.get('newTabShortcuts');
+      if (Array.isArray(synced?.newTabShortcuts) && synced.newTabShortcuts.length > 0) {
+        hasCustomShortcutsSaved = true;
+        return synced.newTabShortcuts;
+      }
+    }
+  } catch (_) {}
+
+  // 2) Offizielle Chrome TopSites-API (automatisch auf jedem PC!)
+  try {
+    if (chrome.topSites?.get) {
+      const top = await chrome.topSites.get();
+      if (Array.isArray(top) && top.length > 0) {
+        return top.slice(0, 8).map((t) => ({
+          name: (t.title || formatCleanLink(t.url, 22)).slice(0, 26),
+          url: t.url
+        }));
+      }
+    }
+  } catch (_) {}
+
+  return [...DEFAULT_SHORTCUTS];
 }
 
 function formatCleanLink(url, maxLen = 68) {
@@ -1089,11 +1335,11 @@ function renderShortcuts() {
       const removed = shortcuts[i];
       const removedIdx = i;
       shortcuts.splice(i, 1);
-      await chrome.storage.local.set({ newTabShortcuts: shortcuts });
+      await saveShortcutsEverywhere(shortcuts);
       renderShortcuts();
       showUndoToast(`„${removed.name}“ entfernt`, async () => {
         shortcuts.splice(Math.min(removedIdx, shortcuts.length), 0, removed);
-        await chrome.storage.local.set({ newTabShortcuts: shortcuts });
+        await saveShortcutsEverywhere(shortcuts);
         renderShortcuts();
       });
     };
@@ -1201,6 +1447,16 @@ $('searchInput').addEventListener('focus', () => {
 document.addEventListener('click', (e) => {
   if (!e.target.closest?.('#spotlightWrap')) {
     hideResultsPanel();
+  }
+  const appsPop = $('appsPopover');
+  if (appsPop && !appsPop.classList.contains('hidden') && !e.target.closest?.('.apps-wrap')) {
+    appsPop.classList.add('hidden');
+    $('btnApps')?.setAttribute('aria-expanded', 'false');
+  }
+  const czPanel = $('customizePanel');
+  if (czPanel && !czPanel.classList.contains('hidden') && !e.target.closest?.('#customizePanel') && !e.target.closest?.('#btnCustomize')) {
+    czPanel.classList.add('hidden');
+    $('btnCustomize')?.setAttribute('aria-expanded', 'false');
   }
 });
 
@@ -1329,7 +1585,7 @@ $('btnSaveSc').addEventListener('click', async () => {
   let url = $('scUrl').value.trim();
   if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
   shortcuts.push({ name: name || formatCleanLink(url, 20), url });
-  await chrome.storage.local.set({ newTabShortcuts: shortcuts });
+  await saveShortcutsEverywhere(shortcuts);
   closeShortcutModal();
   renderShortcuts();
 });
@@ -1346,14 +1602,55 @@ $('btnSaveSc').addEventListener('click', async () => {
   });
 });
 
-$('btnToggleLayout').addEventListener('click', async () => {
+$('btnToggleLayout')?.addEventListener('click', async () => {
   const next = currentLayout === 'top-left' ? 'centered' : 'top-left';
-  applyLayout(next);
-  const resp = await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' });
-  const settings = { ...(resp?.settings || {}), newTabLayout: next };
-  await chrome.runtime.sendMessage({ type: 'SAVE_SETTINGS', settings });
+  await updateNewTabSetting({ newTabLayout: next });
   $('searchInput').focus();
 });
+
+// Google-Apps-Popover (9 Punkte)
+$('btnApps')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  renderGoogleAppsPopover();
+  const pop = $('appsPopover');
+  const open = pop.classList.toggle('hidden') === false;
+  $('btnApps').setAttribute('aria-expanded', String(open));
+});
+
+// „Chrome anpassen“-Panel
+$('btnCustomize')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  buildCustomizePalette();
+  syncCustomizeUI(nativeChromeProfile?.themeSeed || '');
+  const panel = $('customizePanel');
+  const open = panel.classList.toggle('hidden') === false;
+  $('btnCustomize').setAttribute('aria-expanded', String(open));
+});
+
+$('czTheme')?.addEventListener('click', (e) => {
+  const btn = e.target.closest?.('button[data-value]');
+  if (btn) updateNewTabSetting({ newTabTheme: btn.dataset.value });
+});
+
+$('czLayout')?.addEventListener('click', (e) => {
+  const btn = e.target.closest?.('button[data-value]');
+  if (btn) updateNewTabSetting({ newTabLayout: btn.dataset.value });
+});
+
+$('czMode')?.addEventListener('click', (e) => {
+  const btn = e.target.closest?.('button[data-value]');
+  if (btn) updateNewTabSetting({ chromeThemeMode: btn.dataset.value });
+});
+
+$('czUseDevice')?.addEventListener('change', (e) => {
+  updateNewTabSetting({ chromeThemeUseDevice: e.target.checked });
+});
+
+if (window.matchMedia) {
+  try {
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyFullTheme());
+  } catch (_) {}
+}
 
 document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === ',') {
@@ -1396,7 +1693,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
     if ($('searchInput').value.trim()) renderSearchResults();
   }
   if (area === 'local' && changes.settings) {
-    parkAutoDeleteHours = Number(changes.settings.newValue?.parkAutoDeleteHours ?? 72);
+    const s = changes.settings.newValue || {};
+    currentSettings = { ...currentSettings, ...s };
+    parkAutoDeleteHours = Number(s.parkAutoDeleteHours ?? 72);
+    applyFullTheme();
     renderRecentParked();
     if ($('searchInput').value.trim()) renderSearchResults();
   }
@@ -1406,17 +1706,45 @@ chrome.storage.onChanged.addListener((changes, area) => {
   updateClock();
   setInterval(updateClock, 15000);
 
-  const data = await chrome.storage.local.get(['parkedTabs', 'newTabShortcuts', 'settings', 'omniboxShortcuts']);
+  const data = await chrome.storage.local.get(['parkedTabs', 'newTabShortcuts', 'settings', 'omniboxShortcuts', 'chromeProfileCache']);
   parkedTabs = data.parkedTabs || [];
   learnedShortcuts = data.omniboxShortcuts || {};
-  parkAutoDeleteHours = Number(data.settings?.parkAutoDeleteHours ?? 72);
-  shortcuts = Array.isArray(data.newTabShortcuts) ? data.newTabShortcuts : [...DEFAULT_SHORTCUTS];
-  applyLayout(data.settings?.newTabLayout || 'top-left');
+  currentSettings = { ...currentSettings, ...(data.settings || {}) };
+  nativeChromeProfile = data.chromeProfileCache?.profile || null;
+  parkAutoDeleteHours = Number(currentSettings.parkAutoDeleteHours ?? 72);
+
+  applyFullTheme();
+  if (nativeChromeProfile?.account) renderAccountAvatar(nativeChromeProfile.account);
+
+  shortcuts = await loadInitialShortcuts(data.newTabShortcuts);
+  // Falls der Nutzer noch keine eigenen RAM-Guard-Shortcuts editiert hat, übernimm Chrome custom_links!
+  if (!hasCustomShortcutsSaved && nativeChromeProfile?.customLinks?.length > 0) {
+    shortcuts = nativeChromeProfile.customLinks.slice(0, 10).map((l) => ({
+      name: l.title || formatCleanLink(l.url, 22),
+      url: l.url
+    }));
+  }
 
   renderShortcuts();
   renderRecentParked();
   preloadChromeData();
   await refreshOpenTabs();
+
+  // Im Hintergrund frisches Chrome-Profil über Native Messaging abrufen (Farbe, Avatar, Chrome-Verknüpfungen)
+  chrome.runtime.sendMessage({ type: 'GET_CHROME_PROFILE' }).then((resp) => {
+    if (resp?.ok && resp.profile) {
+      nativeChromeProfile = resp.profile;
+      applyFullTheme();
+      if (resp.profile.account) renderAccountAvatar(resp.profile.account);
+      if (!hasCustomShortcutsSaved && Array.isArray(resp.profile.customLinks) && resp.profile.customLinks.length > 0) {
+        shortcuts = resp.profile.customLinks.slice(0, 10).map((l) => ({
+          name: l.title || formatCleanLink(l.url, 22),
+          url: l.url
+        }));
+        renderShortcuts();
+      }
+    }
+  }).catch(() => {});
 
   const input = $('searchInput');
   input.focus();

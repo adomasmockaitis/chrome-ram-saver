@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <title>RAM Guard installieren – Kurzanleitung</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #F2F2F7;
+      --card: #FFFFFF;
+      --card-sub: #F7F7FA;
+      --sep: rgba(60, 60, 67, 0.14);
+      --label: #1D1D1F;
+      --secondary: #55555C;
+      --blue: #0066D6;
+      --blue-hover: #0055B8;
+      --blue-soft: rgba(0, 102, 204, 0.11);
+      --blue-text: #0062CC;
+      --green: #187932;
+      --green-soft: rgba(40, 167, 69, 0.12);
+      --fill: rgba(118, 118, 128, 0.11);
+      --fill-hover: rgba(118, 118, 128, 0.2);
+      --focus-ring: rgba(0, 102, 214, 0.55);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0B0C0F;
+        --card: #1C1C1E;
+        --card-sub: #262629;
+        --sep: rgba(255, 255, 255, 0.11);
+        --label: #F5F5F7;
+        --secondary: #A1A1AA;
+        --blue: #006EE6;
+        --blue-hover: #147EF2;
+        --blue-soft: rgba(10, 132, 255, 0.2);
+        --blue-text: #4DA3FF;
+        --green: #34D969;
+        --green-soft: rgba(48, 209, 88, 0.16);
+        --fill: rgba(132, 132, 142, 0.22);
+        --fill-hover: rgba(132, 132, 142, 0.34);
+        --focus-ring: rgba(77, 163, 255, 0.72);
+      }
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--label);
+      line-height: 1.5;
+      padding: 28px 18px 60px;
+      -webkit-font-smoothing: antialiased;
+    }
+    :where(button, a, input):focus-visible {
+      outline: 2.5px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+    .wrap {
+      max-width: 680px;
+      margin: 0 auto;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 16px 18px;
+      border-radius: 20px;
+      background: var(--card);
+      border: 0.5px solid var(--sep);
+      margin-bottom: 18px;
+    }
+    .header img {
+      width: 44px;
+      height: 44px;
+      border-radius: 11px;
+      flex-shrink: 0;
+    }
+    .header h1 {
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .header p {
+      font-size: 13px;
+      color: var(--secondary);
+    }
+    .ready-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--green-soft);
+      color: var(--green);
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 10px;
+    }
+    .card {
+      background: var(--card);
+      border: 0.5px solid var(--sep);
+      border-radius: 18px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    .path-label {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--secondary);
+      margin-bottom: 8px;
+    }
+    .path-box {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--card-sub);
+      border: 0.5px solid var(--sep);
+    }
+    .path-box code {
+      flex: 1;
+      min-width: 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      word-break: break-all;
+      color: var(--label);
+    }
+    .path-hint {
+      margin-top: 8px;
+      font-size: 12.5px;
+      color: var(--secondary);
+    }
+    .path-hint strong { color: var(--label); }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 34px;
+      padding: 6px 15px;
+      border-radius: 999px;
+      border: none;
+      background: var(--fill);
+      color: var(--label);
+      font-size: 13px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 140ms ease, transform 100ms ease-out;
+    }
+    .btn:hover { background: var(--fill-hover); }
+    .btn:active { transform: scale(0.96); }
+    .btn-primary {
+      background: var(--blue);
+      color: #FFFFFF;
+    }
+    .btn-primary:hover { background: var(--blue-hover); }
+    .btn-tinted {
+      background: var(--blue-soft);
+      color: var(--blue-text);
+    }
+    .steps-nav {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+    .step-tab {
+      flex: 1;
+      padding: 8px 6px;
+      border-radius: 11px;
+      border: 1px solid var(--sep);
+      background: var(--card);
+      color: var(--secondary);
+      font-size: 12px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .step-tab.active {
+      background: var(--blue-soft);
+      border-color: var(--blue);
+      color: var(--blue-text);
+    }
+    .step-pane { display: none; }
+    .step-pane.active { display: block; }
+    .step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: var(--blue);
+      color: #FFFFFF;
+      font-size: 13px;
+      font-weight: 700;
+      margin-right: 8px;
+    }
+    .step-title {
+      display: flex;
+      align-items: center;
+      font-size: 17px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    .step-body {
+      font-size: 14px;
+      color: var(--secondary);
+      margin-bottom: 14px;
+    }
+    .step-body strong { color: var(--label); }
+    .step-body kbd {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: var(--fill);
+      border: 0.5px solid var(--sep);
+      color: var(--label);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .inline-tools {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .card-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 12px;
+      border-top: 0.5px solid var(--sep);
+    }
+    .update-note {
+      padding: 12px 15px;
+      border-radius: 14px;
+      background: var(--blue-soft);
+      color: var(--label);
+      font-size: 12.5px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="header">
+      <img src="icons/icon128.png" alt="RAM Guard">
+      <div>
+        <h1>RAM Guard ist entpackt &amp; bereit</h1>
+        <p>Nur noch 4 kurze Klicks – dein Installations-Pfad wurde bereits kopiert.</p>
+      </div>
+    </header>
+
+    <div class="card">
+      <div class="ready-pill">✓ Dateien &amp; 1-Klick-Updater installiert</div>
+      <div class="path-label">Dein RAM-Guard-Ordner</div>
+      <div class="path-box">
+        <code id="installPathCode">%LOCALAPPDATA%\RAM-Guard</code>
+        <button type="button" class="btn btn-tinted" id="btnCopyPath">Pfad kopieren</button>
+      </div>
+      <p class="path-hint">
+        Der Pfad liegt schon in deiner Zwischenablage – im Ordner-Dialog gleich einfach <kbd>Strg + V</kbd> drücken.
+      </p>
+    </div>
+
+    <div class="steps-nav" role="tablist" aria-label="Installationsschritte">
+      <button type="button" class="step-tab active" data-step="1">1. Extensions</button>
+      <button type="button" class="step-tab" data-step="2">2. Entwickler</button>
+      <button type="button" class="step-tab" data-step="3">3. Einfügen</button>
+      <button type="button" class="step-tab" data-step="4">4. Start</button>
+    </div>
+
+    <div class="card">
+      <div class="step-pane active" data-pane="1">
+        <div class="step-title"><span class="step-num">1</span>Chrome-Erweiterungen öffnen</div>
+        <p class="step-body">
+          Öffne einen neuen Tab in Chrome, klicke oben in die Adressleiste, füge <strong>chrome://extensions</strong> ein und drücke <kbd>Enter</kbd>.<br>
+          <small>(Aus Sicherheitsgründen blockiert Chrome direkte Links auf <code>chrome://</code>-Seiten von lokalen Dateien.)</small>
+        </p>
+        <div class="inline-tools">
+          <button type="button" class="btn btn-tinted" id="btnCopyExtUrl">chrome://extensions kopieren</button>
+        </div>
+      </div>
+
+      <div class="step-pane" data-pane="2">
+        <div class="step-title"><span class="step-num">2</span>Entwicklermodus aktivieren</div>
+        <p class="step-body">
+          Schalte auf der Seite <strong>chrome://extensions</strong> oben rechts den Schalter <strong>Entwicklermodus</strong> (<em>Developer mode</em>) ein.
+        </p>
+      </div>
+
+      <div class="step-pane" data-pane="3">
+        <div class="step-title"><span class="step-num">3</span>Ordner mit Strg + V laden</div>
+        <p class="step-body">
+          Klicke oben links auf <strong>„Entpackte Erweiterung laden“</strong> (<em>Load unpacked</em>).<br>
+          Im Ordner-Fenster unten ins Feld <strong>„Ordner:“</strong> klicken, einmal <kbd>Strg + V</kbd> drücken und auf <strong>„Ordner auswählen“</strong> klicken.
+        </p>
+        <div class="inline-tools">
+          <button type="button" class="btn btn-tinted" id="btnCopyPathInline">Pfad erneut kopieren</button>
+        </div>
+      </div>
+
+      <div class="step-pane" data-pane="4">
+        <div class="step-title"><span class="step-num">4</span>Onboarding &amp; automatische Updates</div>
+        <p class="step-body">
+          Sobald RAM Guard aktiv ist, öffnet sich automatisch dein <strong>Willkommens-Onboarding</strong>, in dem du Design (Chrome-1:1 oder Apple), Spar-Timer &amp; Whitelist auswählst.<br><br>
+          <strong>Tipp:</strong> Klicke oben rechts in Chrome auf das Puzzle-Symbol und pinne RAM Guard an. Zukünftige Updates lädst du einfach per 1 Klick direkt im Popup!
+        </p>
+      </div>
+
+      <div class="card-footer">
+        <button type="button" class="btn" id="btnStepPrev" style="visibility:hidden;">Zurück</button>
+        <button type="button" class="btn btn-primary" id="btnStepNext">Weiter</button>
+      </div>
+    </div>
+
+    <div class="update-note">
+      <strong>Schon installiert?</strong> Wenn du nur ein Update eingespielt hast, öffne <code>chrome://extensions</code> und klicke bei RAM Guard auf das <strong>Neu-laden-Symbol (↻)</strong>. Künftige Updates funktionieren ab jetzt auch direkt per 1 Klick im RAM-Guard-Popup.
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      function deriveInstallDir() {
+        try {
+          if (window.location.protocol === 'file:') {
+            let p = decodeURIComponent(window.location.pathname || '');
+            if (/^\/[A-Za-z]:\//.test(p)) p = p.slice(1);
+            p = p.replace(/\/install-guide\.html$/i, '').replace(/\//g, '\\');
+            if (p) return p;
+          }
+        } catch (_) {}
+        return '%LOCALAPPDATA%\\RAM-Guard';
+      }
+
+      const installDir = deriveInstallDir();
+      document.getElementById('installPathCode').textContent = installDir;
+
+      async function copyText(text, btn, defaultLabel) {
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch (_) {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+        }
+        btn.textContent = '✓ Kopiert!';
+        setTimeout(() => { btn.textContent = defaultLabel; }, 1800);
+      }
+
+      document.getElementById('btnCopyPath').addEventListener('click', (e) => {
+        copyText(installDir, e.currentTarget, 'Pfad kopieren');
+      });
+      document.getElementById('btnCopyPathInline').addEventListener('click', (e) => {
+        copyText(installDir, e.currentTarget, 'Pfad erneut kopieren');
+      });
+      document.getElementById('btnCopyExtUrl').addEventListener('click', (e) => {
+        copyText('chrome://extensions', e.currentTarget, 'chrome://extensions kopieren');
+      });
+
+      let step = 1;
+      function showStep(n) {
+        step = Math.max(1, Math.min(4, n));
+        document.querySelectorAll('.step-pane').forEach((p) => {
+          p.classList.toggle('active', Number(p.dataset.pane) === step);
+        });
+        document.querySelectorAll('.step-tab').forEach((t) => {
+          t.classList.toggle('active', Number(t.dataset.step) === step);
+        });
+        document.getElementById('btnStepPrev').style.visibility = step === 1 ? 'hidden' : 'visible';
+        const nextBtn = document.getElementById('btnStepNext');
+        nextBtn.textContent = step === 4 ? 'Erledigt' : 'Weiter';
+        nextBtn.style.display = step === 4 ? 'none' : 'inline-flex';
+      }
+
+      document.querySelectorAll('.step-tab').forEach((t) => {
+        t.addEventListener('click', () => showStep(Number(t.dataset.step)));
+      });
+      document.getElementById('btnStepPrev').addEventListener('click', () => showStep(step - 1));
+      document.getElementById('btnStepNext').addEventListener('click', () => showStep(step + 1));
+    })();
+  </script>
+</body>
+</html>

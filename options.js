@@ -119,7 +119,11 @@ function populateForm(s) {
   $('suggestParkedOnVisit').checked = s.suggestParkedOnVisit !== false;
   $('syncParkedToBookmarks').checked = s.syncParkedToBookmarks !== false;
   $('customNewTabEnabled').checked = s.customNewTabEnabled !== false;
-  $('newTabLayout').value = s.newTabLayout || 'top-left';
+  $('newTabTheme').value = s.newTabTheme || 'chrome';
+  $('newTabLayout').value = s.newTabLayout || 'centered';
+  $('chromeThemeMode').value = s.chromeThemeMode || 'system';
+  $('chromeThemeUseDevice').checked = s.chromeThemeUseDevice !== false;
+  $('autoUpdateCheck').checked = s.autoUpdateCheck !== false;
 
   $('pinnedMode').value = s.pinnedMode || 'ignore';
   $('pinnedFreezeMinutes').value = s.pinnedFreezeMinutes;
@@ -162,7 +166,13 @@ async function saveAll(toastText = 'Gesichert') {
     suggestParkedOnVisit: $('suggestParkedOnVisit').checked,
     syncParkedToBookmarks: $('syncParkedToBookmarks').checked,
     customNewTabEnabled: $('customNewTabEnabled').checked,
-    newTabLayout: $('newTabLayout').value || 'top-left',
+    newTabTheme: $('newTabTheme').value || 'chrome',
+    newTabLayout: $('newTabLayout').value || 'centered',
+    chromeThemeMode: $('chromeThemeMode').value || 'system',
+    chromeThemeSeed: currentSettings.chromeThemeSeed || '',
+    chromeThemeUseDevice: $('chromeThemeUseDevice').checked,
+    autoUpdateCheck: $('autoUpdateCheck').checked,
+    onboardingCompleted: !!currentSettings.onboardingCompleted,
 
     pinnedMode: $('pinnedMode').value,
     pinnedFreezeMinutes: pinnedFreezeMin,
@@ -267,7 +277,66 @@ $('btnResetStats').addEventListener('click', async () => {
   showToast('Statistiken zurückgesetzt');
 });
 
+$('btnRestartOnboarding').addEventListener('click', () => {
+  chrome.tabs.create({ url: chrome.runtime.getURL('onboarding.html') });
+});
+
+function renderUpdateStatus(info) {
+  const txt = $('updateStatusText');
+  const applyBtn = $('btnApplyUpdate');
+  const cur = chrome.runtime.getManifest().version;
+  if (!info || !info.checkedAt) {
+    txt.textContent = `Installiert: v${cur} · Bereit für Update-Prüfung`;
+    applyBtn.classList.add('hidden');
+    return;
+  }
+  const time = new Date(info.checkedAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  if (info.ok && info.available) {
+    txt.textContent = `v${info.latestVersion} verfügbar! (Installiert: v${cur})`;
+    applyBtn.classList.remove('hidden');
+  } else if (info.ok) {
+    txt.textContent = `Installiert: v${cur} · Aktuell (geprüft um ${time})`;
+    applyBtn.classList.add('hidden');
+  } else {
+    txt.textContent = `Installiert: v${cur} · Prüfung fehlgeschlagen`;
+    applyBtn.classList.add('hidden');
+  }
+}
+
+$('btnCheckUpdate').addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  btn.textContent = 'Prüfe …';
+  try {
+    const resp = await chrome.runtime.sendMessage({ type: 'CHECK_UPDATE' });
+    renderUpdateStatus(resp?.info);
+    if (resp?.info?.available) showToast(`v${resp.info.latestVersion} verfügbar!`);
+    else if (resp?.info?.ok) showToast('RAM Guard ist auf dem neuesten Stand');
+    else showToast('Update-Prüfung fehlgeschlagen');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Nach Updates suchen';
+  }
+});
+
+$('btnApplyUpdate').addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  btn.textContent = 'Lädt …';
+  const resp = await chrome.runtime.sendMessage({ type: 'RUN_UPDATE' });
+  if (resp?.ok) {
+    btn.textContent = 'Lädt neu …';
+    showToast(`v${resp.version} installiert`);
+  } else {
+    btn.disabled = false;
+    btn.textContent = 'Jetzt updaten';
+    showToast('Release-Seite geöffnet (install-ram-guard.bat laden)');
+  }
+});
+
 (async () => {
   const resp = await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' });
   if (resp?.settings) populateForm(resp.settings);
+  const { updateInfo } = await chrome.storage.local.get('updateInfo');
+  renderUpdateStatus(updateInfo);
 })();

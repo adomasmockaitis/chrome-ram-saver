@@ -1,7 +1,8 @@
 {
   "manifest_version": 3,
   "name": "RAM Guard",
-  "version": "1.8.0",
+  "version": "1.9.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApph8BFz2qoN/WrReIPmw7DwHzOFebFZbPvHW1i/mu+u9rESyaFWrSUROwis4kbf2TqCQVxxOrmwZYJaPdyWCpuIOVGIIgo9nBQFLde0PvEqnVS9fQpzVBaBp+m+MX4uQa0mSeXNtAfPVaSHQV4W7Wd6fYJJVuvBI/Lh/0s3h4lSxQstguqTPrn1JaRTRrnGcNHIumq4v2D1YW23MVXJ2lsxodC8czZbCZyUjUWWX0ZOmUscluTdABEpZK66haf0xgNng8z1FxyD+ilmZ+bwVziMvnnA7evtfcPz5+tp34qjSl4Swdnz+rfMXwEpq1nihqoGY8jtryg64L4Aq4V3UhQIDAQAB",
   "description": "Spart maximal RAM im Apple Liquid-Glass-Design: 2-Stufen-Hybrid (Einfrieren + Tab-Parkplatz), Adressleisten- & Such-Vorschläge, stiller Duplikat-Schließer, Formularschutz & Ultra-Sparmodus.",
   "icons": {
     "16": "icons/icon16.png",
@@ -18,7 +19,9 @@
     "notifications",
     "bookmarks",
     "history",
-    "declarativeNetRequest"
+    "declarativeNetRequest",
+    "nativeMessaging",
+    "topSites"
   ],
   "host_permissions": [
     "<all_urls>"

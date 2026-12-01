@@ -214,3 +214,45 @@ document.getElementById('btnOptions').addEventListener('click', () => {
 });
 
 loadDashboard();
+
+// ---------- Update-Karte (täglicher GitHub-Check, 1-Klick-Update via Native Messaging) ----------
+
+function cmpVersion(a, b) {
+  const pa = String(a).replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b).replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d !== 0) return d < 0 ? -1 : 1;
+  }
+  return 0;
+}
+
+async function renderUpdateCard() {
+  const { updateInfo } = await chrome.storage.local.get('updateInfo');
+  const current = chrome.runtime.getManifest().version;
+  const card = document.getElementById('updateCard');
+  const available = updateInfo?.latestVersion && cmpVersion(updateInfo.latestVersion, current) > 0;
+  card.classList.toggle('hidden', !available);
+  document.querySelector('.popup').classList.toggle('has-update', !!available);
+  if (available) {
+    document.getElementById('updateTitle').textContent = `Update v${updateInfo.latestVersion} verfügbar`;
+    document.getElementById('updateSub').textContent = `Installiert: v${current}`;
+  }
+}
+
+document.getElementById('btnRunUpdate').addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  btn.textContent = 'Lädt …';
+  const resp = await chrome.runtime.sendMessage({ type: 'RUN_UPDATE' });
+  if (resp?.ok) {
+    btn.textContent = 'Neu laden …';
+    showStatus(`v${resp.version} installiert – lädt neu`);
+  } else {
+    btn.disabled = false;
+    btn.textContent = 'Jetzt updaten';
+    showStatus('Release-Seite geöffnet (install-ram-guard.bat laden)');
+  }
+});
+
+renderUpdateCard();

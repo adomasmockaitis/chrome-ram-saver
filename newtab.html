@@ -1,13 +1,17 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="de" data-theme="chrome" class="layout-centered">
 <head>
   <meta charset="UTF-8">
   <title>Neuer Tab</title>
   <link rel="icon" type="image/svg+xml" href="icons/newtab-favicon.svg">
   <link rel="stylesheet" href="newtab.css">
+  <!-- Wendet die zuletzt berechneten Chrome-Farben sofort an (kein Aufblitzen) -->
+  <script src="chrome-theme.js"></script>
 </head>
-<body class="layout-top-left">
-  <!-- Dezente Top-Right Links (Parkplatz, Einstellungen, Position) -->
+<body>
+  <div class="ambient-bg" aria-hidden="true"></div>
+
+  <!-- Apple-Look / Position oben links: Aktionsleiste -->
   <header class="top-bar">
     <div class="top-actions">
       <button type="button" class="top-pill" id="btnToggleLayout" title="Position der Suchleiste wechseln (Oben links / Zentriert)">
@@ -28,10 +32,32 @@
     </div>
   </header>
 
+  <!-- Chrome-Look (zentriert): Gmail · Bilder · 9 Punkte · Konto -->
+  <header class="chrome-header" id="chromeHeader">
+    <a class="hl" href="https://mail.google.com" id="linkGmail">Gmail</a>
+    <a class="hl" href="https://www.google.com/imghp" id="linkImages">Bilder</a>
+    <div class="apps-wrap">
+      <button type="button" class="icon-btn" id="btnApps" aria-label="Google-Apps" aria-haspopup="true" aria-expanded="false" title="Google-Apps">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><circle cx="5" cy="5" r="1.9"/><circle cx="12" cy="5" r="1.9"/><circle cx="19" cy="5" r="1.9"/><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/><circle cx="5" cy="19" r="1.9"/><circle cx="12" cy="19" r="1.9"/><circle cx="19" cy="19" r="1.9"/></g></svg>
+      </button>
+      <div class="apps-popover hidden" id="appsPopover" role="menu" aria-label="Google-Apps"></div>
+    </div>
+    <a class="avatar-btn" id="avatarLink" href="https://myaccount.google.com" title="Google-Konto">
+      <img id="avatarImg" class="hidden" alt="">
+      <span id="avatarInitial" class="hidden"></span>
+      <svg id="avatarPerson" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>
+    </a>
+  </header>
+
   <main class="stage">
     <div class="clock-block">
       <div class="clock" id="clock">00:00</div>
       <div class="date" id="date"></div>
+    </div>
+
+    <div class="google-logo-block" aria-hidden="true">
+      <img id="googleLogo" alt="Google" width="272" height="92">
+      <span id="googleLogoFallback" class="hidden">Google</span>
     </div>
 
     <!-- 1:1 Chrome Omnibox: EIN einziger nahtloser Container für Eingabe + Vorschläge -->
@@ -59,8 +85,8 @@
       </div>
     </section>
 
-    <!-- Schnellzugriffe -->
-    <section class="shortcuts-section" id="shortcutsSection" aria-label="Schnellzugriffe">
+    <!-- Verknüpfungen -->
+    <section class="shortcuts-section" id="shortcutsSection" aria-label="Verknüpfungen">
       <div class="shortcuts-grid" id="shortcutsGrid"></div>
     </section>
 
@@ -74,13 +100,63 @@
     </section>
   </main>
 
-  <!-- Schnellzugriff hinzufügen -->
+  <!-- „Chrome anpassen“ (unten rechts) -->
+  <button type="button" class="customize-fab" id="btnCustomize" aria-haspopup="dialog" aria-expanded="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+    <span id="customizeLabel">Chrome anpassen</span>
+  </button>
+
+  <aside class="customize-panel hidden" id="customizePanel" role="dialog" aria-label="Neuen Tab anpassen">
+    <div class="cz-section">
+      <div class="cz-label">Design</div>
+      <div class="segmented" id="czTheme" role="radiogroup" aria-label="Design">
+        <button type="button" role="radio" data-value="chrome">Chrome</button>
+        <button type="button" role="radio" data-value="apple">Apple</button>
+      </div>
+    </div>
+
+    <div class="cz-section">
+      <div class="cz-label">Suchleiste</div>
+      <div class="segmented" id="czLayout" role="radiogroup" aria-label="Position der Suchleiste">
+        <button type="button" role="radio" data-value="centered">Zentriert</button>
+        <button type="button" role="radio" data-value="top-left">Oben links</button>
+      </div>
+    </div>
+
+    <div class="cz-colors">
+      <div class="segmented" id="czMode" role="radiogroup" aria-label="Farbschema">
+        <button type="button" role="radio" data-value="light">☀ Hell</button>
+        <button type="button" role="radio" data-value="dark">☾ Dunkel</button>
+        <button type="button" role="radio" data-value="system">✓ Gerät</button>
+      </div>
+
+      <div class="palette" id="czPalette" role="radiogroup" aria-label="Farbpalette"></div>
+
+      <label class="cz-toggle">
+        <span>
+          Gerätefarben übernehmen
+          <small id="czDeviceHint">Farben direkt aus deinem Chrome-Profil</small>
+        </span>
+        <span class="switch-mini">
+          <input type="checkbox" id="czUseDevice">
+          <span class="knob"></span>
+        </span>
+      </label>
+    </div>
+
+    <div class="cz-links">
+      <a href="parkplatz.html">Tab-Parkplatz</a>
+      <a href="options.html">Einstellungen</a>
+    </div>
+  </aside>
+
+  <!-- Verknüpfung hinzufügen -->
   <div id="shortcutModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <div class="modal-card" id="modalCard">
-      <h2 id="modalTitle">Schnellzugriff hinzufügen</h2>
+      <h2 id="modalTitle">Verknüpfung hinzufügen</h2>
       <div class="modal-fields">
-        <input type="text" id="scName" placeholder="Name (z. B. YouTube)" aria-label="Name des Schnellzugriffs">
-        <input type="text" id="scUrl" placeholder="URL (z. B. youtube.com)" aria-label="URL des Schnellzugriffs">
+        <input type="text" id="scName" placeholder="Name (z. B. YouTube)" aria-label="Name der Verknüpfung">
+        <input type="text" id="scUrl" placeholder="URL (z. B. youtube.com)" aria-label="URL der Verknüpfung">
         <div id="scValidation" class="inline-hint" aria-live="polite"></div>
       </div>
       <div class="modal-actions">

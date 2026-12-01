@@ -13,7 +13,7 @@
         <img src="icons/icon128.png" alt="RAM Guard">
         <div>
           <h1>Einstellungen</h1>
-          <p>RAM Guard · v1.8.0</p>
+          <p>RAM Guard · v1.9.0</p>
         </div>
       </div>
       <div class="nav-actions">
@@ -177,8 +177,8 @@
                     <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 12h6"/><path d="M12 9v6"/></svg>
                   </div>
                   <div class="row-info">
-                    <label for="customNewTabEnabled">Apple Liquid-Glass Neuer Tab</label>
-                    <small>Öffnet neue Tabs direkt im Suchfeld (Website → Tab-Parkplatz → Verlauf &amp; Google).</small>
+                    <label for="customNewTabEnabled">Eigener Neuer Tab mit Parkplatz-Suche</label>
+                    <small>Öffnet neue Tabs direkt im Suchfeld (1:1 Chrome-Ranking + Tab-Parkplatz oben).</small>
                   </div>
                 </div>
                 <label class="switch">
@@ -190,14 +190,54 @@
               <div class="row">
                 <div class="row-leading">
                   <div class="row-info">
+                    <label for="newTabTheme">Design des Neuen Tabs</label>
+                    <small>Wähle zwischen dem 1:1 Chrome-Look (mit Google-Logo, Apps &amp; Verknüpfungen) oder Apple Liquid Glass.</small>
+                  </div>
+                </div>
+                <select id="newTabTheme">
+                  <option value="chrome">Chrome-1:1 (Google-Look)</option>
+                  <option value="apple">Apple Liquid Glass</option>
+                </select>
+              </div>
+
+              <div class="row">
+                <div class="row-leading">
+                  <div class="row-info">
                     <label for="newTabLayout">Position der Suchleiste</label>
-                    <small>„Oben links“ sitzt direkt unter Chromes Adressleiste; „Zentriert“ im klassischen Spotlight-Stil.</small>
+                    <small>„Zentriert“ im klassischen Google/Spotlight-Stil; „Oben links“ direkt unter Chromes Adressleiste.</small>
                   </div>
                 </div>
                 <select id="newTabLayout">
-                  <option value="top-left">Oben links (Chrome-Feeling)</option>
-                  <option value="centered">Zentriert (Apple Spotlight)</option>
+                  <option value="centered">Zentriert (Original-Look)</option>
+                  <option value="top-left">Oben links (Adressleisten-Stil)</option>
                 </select>
+              </div>
+
+              <div class="row">
+                <div class="row-leading">
+                  <div class="row-info">
+                    <label for="chromeThemeMode">Erscheinungsbild (Chrome-Look)</label>
+                    <small>Hell, Dunkel oder automatisch wie System / Chrome.</small>
+                  </div>
+                </div>
+                <select id="chromeThemeMode">
+                  <option value="system">Gerät / System</option>
+                  <option value="light">Hell</option>
+                  <option value="dark">Dunkel</option>
+                </select>
+              </div>
+
+              <div class="row">
+                <div class="row-leading">
+                  <div class="row-info">
+                    <label for="chromeThemeUseDevice">Chrome-Farben &amp; Verknüpfungen automatisch übernehmen</label>
+                    <small>Übernimmt Theme-Farben, Konto-Avatar und Verknüpfungen direkt aus deinem Chrome-Profil (via Installer / Sync).</small>
+                  </div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="chromeThemeUseDevice">
+                  <span class="slider"></span>
+                </label>
               </div>
             </div>
           </section>
@@ -562,8 +602,52 @@
           </section>
 
           <section class="section-group">
+            <div class="section-header">Updates &amp; Assistent</div>
+            <div class="card">
+              <div class="row">
+                <div class="row-leading">
+                  <div class="icon-badge bg-blue" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  </div>
+                  <div class="row-info">
+                    <label for="autoUpdateCheck">Täglich automatisch nach Updates suchen</label>
+                    <small>Prüft 1× alle 24 Stunden auf GitHub Releases und meldet neue Versionen.</small>
+                  </div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="autoUpdateCheck">
+                  <span class="slider"></span>
+                </label>
+              </div>
+
+              <div class="row">
+                <div class="row-leading">
+                  <div class="row-info">
+                    <label>Version &amp; 1-Klick-Update</label>
+                    <small id="updateStatusText">Installiert: v1.9.0 · Noch nicht geprüft</small>
+                  </div>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <button id="btnCheckUpdate" class="btn btn-sm" type="button">Nach Updates suchen</button>
+                  <button id="btnApplyUpdate" class="btn btn-primary btn-sm hidden" type="button">Jetzt updaten</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="section-group">
             <div class="section-header">Daten &amp; Statistik</div>
             <div class="card">
+              <div class="row">
+                <div class="row-leading">
+                  <div class="row-info">
+                    <label>Einrichtungs-Assistent</label>
+                    <small>Führt dich erneut durch Design, Spar-Profil, Whitelist &amp; Ultra-Sparmodus.</small>
+                  </div>
+                </div>
+                <button id="btnRestartOnboarding" class="btn btn-tinted btn-sm" type="button">Einrichtungs-Assistent erneut starten</button>
+              </div>
+
               <div class="row">
                 <div class="row-leading">
                   <div class="row-info">

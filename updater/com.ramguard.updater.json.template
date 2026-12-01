@@ -1,0 +1,9 @@
+{
+  "name": "com.ramguard.updater",
+  "description": "RAM Guard Updater & Chrome-Profil-Leser (nur fuer die RAM-Guard-Extension)",
+  "path": "__HOST_BAT_PATH__",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://abibokeeondghlgkbjpobmbadpkhjinb/"
+  ]
+}

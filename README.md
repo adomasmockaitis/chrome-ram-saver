@@ -51,8 +51,13 @@ Nutzt Chromes schnelle, native Netzwerk-Engine (`declarativeNetRequest`):
 
 ## 📦 Versionen & Releases (auch ältere Versionen laden)
 
-Alle veröffentlichten Versionen (inkl. fertiger ZIP-Dateien zum direkten Entpacken) findest du unter **[Releases](https://github.com/adomasmockaitis/chrome-ram-saver/releases)**:
-- **`v1.8.0`** *(aktuell)* – **1:1 Chrome-Omnibox-Feeling + Parkplatz oben**: Ein einziger nahtloser Chrome-Container ohne Extra-Überschriften/Buttons, einheitliches Chrome-Ranking (10.000 Verlaufseinträge, stark gewichtetes `typedCount` & Lesezeichen, echte Seitentitel, Wortanfang-Fettmarkierung, 3px-Auswahlbalken & inline `Zu diesem Tab wechseln`-Pille direkt neben dem Text)
+Alle veröffentlichten Versionen (inkl. fertiger ZIP-Dateien & 1-Klick-Installer) findest du unter **[Releases](https://github.com/adomasmockaitis/chrome-ram-saver/releases)**:
+- **`v1.9.0`** *(aktuell)* – **Chrome-1:1-Look + automatische Farben/Verknüpfungen, 1-Klick-Installer, Onboarding & 1-Klick-Updates**:
+  - **Wählbares Neuer-Tab-Design**: Zwischen dem echten **Chrome-1:1-Look** (inkl. `Gmail`, `Bilder`, `9-Punkte`-Apps-Menü, Google-Konto-Avatar, Google-Logo, „Chrome anpassen“-Panel mit 15 Farbpaletten) und **Apple Liquid Glass** umschaltbar. Übernimmt auf Wunsch automatisch deine **Chrome-Theme-Farben & Verknüpfungen** (`Preferences` via Native Host + `chrome.topSites` / `chrome.storage.sync`).
+  - **1-Klick-Windows-Installer (`install-ram-guard.bat`) + lokale `install-guide.html`**: Lädt automatisch das neueste Release nach `%LOCALAPPDATA%\RAM-Guard`, richtet den Native-Messaging-Updater ein, kopiert den Pfad in deine Zwischenablage und führt per Schritt-für-Schritt-Guide zu `chrome://extensions`.
+  - **Erststart-Onboarding (`onboarding.html`)**: 5-Schritte-Assistent für Design, Spar-Profil, Whitelist, Ultra-Sparmodus & Auto-Updates.
+  - **Täglicher Update-Check & 1-Klick-Update**: Prüft 1× alle 24 Stunden auf GitHub Releases, benachrichtigt im Popup & per Chrome-Meldung und aktualisiert via **Native Messaging** + `chrome.runtime.reload()` mit einem Klick.
+- **`v1.8.0`** – **1:1 Chrome-Omnibox-Feeling + Parkplatz oben**: Ein einziger nahtloser Chrome-Container ohne Extra-Überschriften/Buttons, einheitliches Chrome-Ranking (10.000 Verlaufseinträge, stark gewichtetes `typedCount` & Lesezeichen, echte Seitentitel, Wortanfang-Fettmarkierung, 3px-Auswahlbalken & inline `Zu diesem Tab wechseln`-Pille direkt neben dem Text)
 - **`v1.7.0`** – **Apple HIG Design-Audit & macOS-Feinschliff**: Neue macOS-Systemeinstellungen mit Kategorie-Sidebar (merkt sich die letzte Ansicht, `Strg+,`), 100 % WCAG-AA-geprüfte Kontraste in Light & Dark Mode & volle Tastatur-Fokusringe
 - **`v1.6.6`** – Universelles A–Z Chrome-Omnibox-Ranking für alle Suchbegriffe (mit vorgeladenem 2.500-Einträge-Verlauf & Auto-Löschen im Tab-Parkplatz)
 - **`v1.5.0`** – 1:1 Chrome-Verlauf & Suchverlauf (`🕒`) im Apple-Neuer-Tab
@@ -66,27 +71,21 @@ Alle veröffentlichten Versionen (inkl. fertiger ZIP-Dateien zum direkten Entpac
 
 ## 📥 Installation auf jedem PC (Chrome / Edge / Brave)
 
+### Schnellste Methode unter Windows: 1-Klick-Installer (`install-ram-guard.bat`)
+1. Lade unter **[Releases](https://github.com/adomasmockaitis/chrome-ram-saver/releases/latest)** die Datei **`install-ram-guard.bat`** herunter und starte sie per Doppelklick.
+2. Sie entpackt automatisch die neueste Version nach `%LOCALAPPDATA%\RAM-Guard`, registriert den 1-Klick-Updater, kopiert den Ordnerpfad in die Zwischenablage und öffnet die lokale Schritt-für-Schritt-Anleitung (**`install-guide.html`**).
+3. Danach `chrome://extensions` → **Entwicklermodus** → **Entpackte Erweiterung laden** → `Strg + V` → fertig! Beim 1. Start öffnet sich automatisch das Willkommens-Onboarding.
+4. **Künftige Updates** lädst du einfach per 1 Klick auf **„Jetzt updaten“** direkt im RAM-Guard-Popup!
+
+### Manuelle Methode (oder macOS / Linux / Git)
 1. **Version herunterladen**:
-   - **Einfachster Weg:** Lade dir unter **[Releases](https://github.com/adomasmockaitis/chrome-ram-saver/releases)** die gewünschte Version (z. B. `ram-guard-v1.1.0.zip` oder `v1.0.0`) herunter und entpacke sie in einen festen Ordner.
+   - Lade dir unter **[Releases](https://github.com/adomasmockaitis/chrome-ram-saver/releases)** die gewünschte `ram-guard-*.zip` herunter und entpacke sie in einen festen Ordner.
    - **Oder per Git:**
      ```bash
      git clone https://github.com/adomasmockaitis/chrome-ram-saver.git
      ```
-2. Öffne in Chrome die Adresse:
-   ```text
-   chrome://extensions
-   ```
-3. Aktiviere oben rechts den **Entwicklermodus** (*Developer mode*).
-4. Klicke oben links auf **„Entpackte Erweiterung laden“** (*Load unpacked*).
-5. Wähle den entpackten Projektordner aus (den Ordner, in dem die `manifest.json` liegt).
-6. Pinne **RAM Guard** über das Puzzle-Symbol in deiner Chrome-Leiste an – fertig!
-
-### Updates einspielen
-Wenn du per `git clone` installiert hast:
-```bash
-git pull
-```
-Danach in `chrome://extensions` bei **RAM Guard** auf das **Neu-laden-Symbol (↻)** klicken.
+2. Öffne `chrome://extensions`, aktiviere **Entwicklermodus**, klicke auf **„Entpackte Erweiterung laden“** und wähle den Ordner mit der `manifest.json`.
+3. Pinne **RAM Guard** über das Puzzle-Symbol in deiner Chrome-Leiste an – fertig!
 
 ---
 

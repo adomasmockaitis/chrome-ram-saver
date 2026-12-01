@@ -18,6 +18,13 @@ const DEFAULT_SETTINGS = {
   syncParkedToBookmarks: true,
   customNewTabEnabled: true,
   newTabLayout: 'top-left', // 'top-left' | 'centered'
+  newTabTheme: 'chrome', // 'chrome' (1:1 Google/Chrome Neuer Tab) | 'apple' (Liquid Glass)
+  chromeThemeMode: 'system', // 'system' | 'light' | 'dark'
+  chromeThemeSeed: '', // Hex-Farbe aus der Chrome-Palette ('' = Chrome-Standard)
+  chromeThemeUseDevice: true, // Farben automatisch aus dem lokalen Chrome-Profil übernehmen
+
+  autoUpdateCheck: true,
+  onboardingCompleted: false,
 
   autoCloseDuplicates: true,
   duplicatesScope: 'all', // 'all' | 'window'
@@ -59,6 +66,7 @@ async function getSettings() {
 async function saveSettings(newSettings) {
   const merged = { ...DEFAULT_SETTINGS, ...newSettings };
   await chrome.storage.local.set({ settings: merged });
+  await scheduleUpdateCheck(merged);
   await applyUltraModeRules(merged);
   await cleanupExpiredParkedTabs(merged);
   await syncParkedBookmarks(merged);
@@ -814,11 +822,25 @@ async function initExtension() {
 
   await chrome.alarms.clear(ALARM_NAME);
   chrome.alarms.create(ALARM_NAME, { periodInMinutes: 1 });
+  await scheduleUpdateCheck(settings);
   await updateBadge(settings);
 }
 
-chrome.runtime.onInstalled.addListener(() => {
-  initExtension();
+chrome.runtime.onInstalled.addListener(async (details) => {
+  await initExtension();
+
+  if (details.reason === 'install') {
+    // Erststart: geführtes Einrichtungs-Onboarding öffnen
+    const { settings } = await chrome.storage.local.get('settings');
+    if (!settings?.onboardingCompleted) {
+      chrome.tabs.create({ url: chrome.runtime.getURL('onboarding.html') });
+    }
+  } else if (details.reason === 'update' && compareVersions(details.previousVersion || '0', '1.9.0') < 0) {
+    // Einmalige Migration auf das 1:1-Chrome-Neuer-Tab-Design (zentriert wie das Original; jederzeit umschaltbar)
+    const settings = await getSettings();
+    await saveSettings({ ...settings, newTabTheme: 'chrome', newTabLayout: 'centered', onboardingCompleted: true });
+  }
+  checkForUpdate(false).catch(() => {});
 });
 
 chrome.runtime.onStartup.addListener(() => {
@@ -834,7 +856,144 @@ chrome.storage.onChanged.addListener((changes, area) => {
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === ALARM_NAME) {
     runPeriodicCheck();
+  } else if (alarm.name === UPDATE_ALARM) {
+    checkForUpdate(false).catch(() => {});
   }
+});
+
+// ---------- Täglicher Update-Check (GitHub Releases) & 1-Klick-Update per Native Messaging ----------
+
+const UPDATE_ALARM = 'ramguard-update-check';
+const UPDATE_REPO = 'adomasmockaitis/chrome-ram-saver';
+const NATIVE_HOST = 'com.ramguard.updater';
+
+function compareVersions(a, b) {
+  const pa = String(a).replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b).replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length, 3); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d !== 0) return d < 0 ? -1 : 1;
+  }
+  return 0;
+}
+
+async function scheduleUpdateCheck(settings) {
+  const s = settings || (await getSettings());
+  if (s.autoUpdateCheck) {
+    const existing = await chrome.alarms.get(UPDATE_ALARM);
+    if (!existing) chrome.alarms.create(UPDATE_ALARM, { delayInMinutes: 2, periodInMinutes: 24 * 60 });
+  } else {
+    await chrome.alarms.clear(UPDATE_ALARM);
+  }
+}
+
+async function checkForUpdate(manual) {
+  const settings = await getSettings();
+  if (!manual && !settings.autoUpdateCheck) return null;
+
+  const currentVersion = chrome.runtime.getManifest().version;
+  let info;
+  try {
+    const resp = await fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases/latest`, {
+      headers: { Accept: 'application/vnd.github+json' },
+      cache: 'no-store'
+    });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const rel = await resp.json();
+    const latestVersion = String(rel.tag_name || '').replace(/^v/i, '');
+    info = {
+      ok: true,
+      checkedAt: Date.now(),
+      currentVersion,
+      latestVersion,
+      available: compareVersions(latestVersion, currentVersion) > 0,
+      url: rel.html_url || `https://github.com/${UPDATE_REPO}/releases/latest`
+    };
+  } catch (err) {
+    info = { ok: false, checkedAt: Date.now(), currentVersion, error: String(err?.message || err) };
+  }
+
+  const prev = (await chrome.storage.local.get('updateInfo')).updateInfo || {};
+  await chrome.storage.local.set({ updateInfo: info });
+
+  if (info.available && !manual && prev.notifiedVersion !== info.latestVersion) {
+    chrome.notifications.create(`ramupdate:${info.latestVersion}`, {
+      type: 'basic',
+      iconUrl: 'icons/icon128.png',
+      title: `RAM Guard v${info.latestVersion} verfügbar`,
+      message: 'Willst du RAM Guard jetzt updaten?',
+      buttons: [{ title: 'Jetzt updaten' }, { title: 'Später' }],
+      requireInteraction: false
+    });
+    await chrome.storage.local.set({ updateInfo: { ...info, notifiedVersion: info.latestVersion } });
+  } else if (prev.notifiedVersion && info.available) {
+    await chrome.storage.local.set({ updateInfo: { ...info, notifiedVersion: prev.notifiedVersion } });
+  }
+  return info;
+}
+
+function sendNative(message) {
+  return new Promise((resolve) => {
+    try {
+      chrome.runtime.sendNativeMessage(NATIVE_HOST, message, (resp) => {
+        if (chrome.runtime.lastError) {
+          resolve({ ok: false, native: false, error: chrome.runtime.lastError.message });
+        } else {
+          resolve({ native: true, ...(resp || { ok: false }) });
+        }
+      });
+    } catch (err) {
+      resolve({ ok: false, native: false, error: String(err?.message || err) });
+    }
+  });
+}
+
+async function runUpdate() {
+  const resp = await sendNative({ action: 'update' });
+  if (resp.ok) {
+    const { updateInfo } = await chrome.storage.local.get('updateInfo');
+    await chrome.storage.local.set({ updateInfo: { ...(updateInfo || {}), available: false, justUpdated: resp.version } });
+    // Kurze Pause, damit die Antwort noch die UI erreicht, dann Extension mit den neuen Dateien neu laden
+    setTimeout(() => chrome.runtime.reload(), 500);
+    return { ok: true, version: resp.version };
+  }
+  // Fallback ohne Native Host (z. B. per git clone installiert): Release-Seite mit install-ram-guard.bat öffnen
+  const { updateInfo } = await chrome.storage.local.get('updateInfo');
+  await chrome.tabs.create({ url: updateInfo?.url || `https://github.com/${UPDATE_REPO}/releases/latest` });
+  return { ok: false, fallback: true, error: resp.error };
+}
+
+function detectBrowserHint() {
+  const ua = (self.navigator && navigator.userAgent) || '';
+  if (/Edg\//.test(ua)) return 'edge';
+  if (self.navigator && navigator.brave) return 'brave';
+  return 'chrome';
+}
+
+// Chrome-Profil (Theme-Farbe, Avatar, Verknüpfungen) aus dem Native Host, mit 10-Minuten-Cache
+async function getChromeProfile(force) {
+  const { chromeProfileCache } = await chrome.storage.local.get('chromeProfileCache');
+  const fresh = chromeProfileCache && Date.now() - chromeProfileCache.fetchedAt < 10 * 60 * 1000;
+  if (fresh && !force) return { ok: true, profile: chromeProfileCache.profile, cached: true };
+
+  const resp = await sendNative({ action: 'getChromeProfile', browser: detectBrowserHint() });
+  if (resp.ok && resp.profile) {
+    await chrome.storage.local.set({ chromeProfileCache: { fetchedAt: Date.now(), profile: resp.profile } });
+    return { ok: true, profile: resp.profile };
+  }
+  return { ok: false, native: resp.native !== false, error: resp.error, profile: chromeProfileCache?.profile || null };
+}
+
+chrome.notifications.onButtonClicked.addListener(async (notificationId, buttonIndex) => {
+  if (!notificationId.startsWith('ramupdate:')) return;
+  chrome.notifications.clear(notificationId);
+  if (buttonIndex === 0) runUpdate();
+});
+
+chrome.notifications.onClicked.addListener((notificationId) => {
+  if (!notificationId.startsWith('ramupdate:')) return;
+  chrome.notifications.clear(notificationId);
+  chrome.tabs.create({ url: chrome.runtime.getURL('options.html#shortcuts') });
 });
 
 chrome.tabs.onActivated.addListener(async ({ tabId }) => {
@@ -1234,6 +1393,22 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg.type === 'GET_SETTINGS') {
       const settings = await getSettings();
       sendResponse({ settings });
+      return;
+    }
+
+    if (msg.type === 'CHECK_UPDATE') {
+      const info = await checkForUpdate(true);
+      sendResponse({ ok: true, info });
+      return;
+    }
+
+    if (msg.type === 'RUN_UPDATE') {
+      sendResponse(await runUpdate());
+      return;
+    }
+
+    if (msg.type === 'GET_CHROME_PROFILE') {
+      sendResponse(await getChromeProfile(!!msg.force));
       return;
     }
 
